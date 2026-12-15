@@ -1,0 +1,120 @@
+{
+	"animations": {
+		"purple": {
+			"noteData": 0,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 1 purple0",
+			"name": "purple",
+			"indices": []
+		},
+		"blue": {
+			"noteData": 1,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 1  blue0",
+			"name": "blue",
+			"indices": []
+		},
+		"green": {
+			"noteData": 2,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 1 green0",
+			"name": "green",
+			"indices": []
+		},
+		"red": {
+			"noteData": 3,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 1 red0",
+			"name": "red",
+			"indices": []
+		},
+		"purple2": {
+			"noteData": 4,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 2 purple0",
+			"name": "purple2",
+			"indices": []
+		},
+		"blue2": {
+			"noteData": 5,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 2 blue0",
+			"name": "blue2",
+			"indices": []
+		},
+		"green2": {
+			"noteData": 6,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 2 green0",
+			"name": "green2",
+			"indices": []
+		},
+		"red2": {
+			"noteData": 7,
+			"offsets": [
+				0,
+				0
+			],
+			"fps": [
+				22,
+				26
+			],
+			"prefix": "note impact 2 red0",
+			"name": "red2",
+			"indices": []
+		}
+	},
+	"scale": 1,
+	"allowRGB": false,
+	"allowPixel": false,
+	"centered": true
+}

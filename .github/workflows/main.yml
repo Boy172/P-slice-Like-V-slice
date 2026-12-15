@@ -1,0 +1,48 @@
+name: Build the game
+
+on:
+  push:
+    branches:
+      - Master
+      - vslice-fullscreen
+  workflow_dispatch:
+
+jobs:
+
+  BuildMobileCache:
+    name: Build Caches
+    permissions: write-all
+    uses: ./.github/workflows/dependencies.yml
+    with:
+      os: ubuntu-24.04
+      CACHE_NAME: P-Slice.1.0.mobile-cache-flx61
+      setupScript: sh ./setup/mobile.sh
+
+  BuildMobile:
+    permissions: write-all
+    needs: BuildMobileCache
+    name: Build mobile
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android
+            os: ubuntu-24.04
+            exportPath: android
+            buildArgs: "android"
+            cacheLibrariesPath: P-Slice.1.0.mobile-cache-flx61
+            artifactName: P-Slice.1.0.android
+            cachePath: P-Slice.1.0.build-android
+            artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
+
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
+    with:
+      name: ${{ matrix.name }}
+      os: ${{ matrix.os }}
+      buildArgs: ${{ matrix.buildArgs }}
+      exportPath: ${{ matrix.exportPath }}
+      artifactName: ${{ matrix.artifactName }}
+      cacheLibrariesPath: ${{ matrix.cacheLibrariesPath }}
+      artifactPath: ${{ matrix.artifactPath }}
+      cachePath: ${{ matrix.cachePath }}

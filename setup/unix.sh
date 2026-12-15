@@ -1,0 +1,26 @@
+#!/bin/sh
+# SETUP FOR MAC AND LINUX SYSTEMS!!!
+# REMINDER THAT YOU NEED HAXE INSTALLED PRIOR TO USING THIS
+# https://haxe.org/download
+echo Installing dependencies...
+#Universal
+haxelib git flixel https://github.com/FunkinCrew/flixel.git 141f23c400c0508c76d5a09a143f5ce6790f8122 --quiet --skip-dependencies
+haxelib git grig.audio https://gitlab.com/haxe-grig/grig.audio.git cbf91e2180fd2e374924fe74844086aab7891666 
+haxelib git flxanimate https://github.com/Psych-Slice/FlxAnimate.git 82a720663f9ed6328d91a727c2b17501d91e3b11 --skip-dependencies
+haxelib git flixel-animate https://github.com/MaybeMaru/flixel-animate.git c5e3393c70b71a191f20fa902114cea92042e486 --skip-dependencies
+haxelib git funkin.vis https://github.com/FunkinCrew/funkVis 22b1ce089dd924f15cdc4632397ef3504d464e90 --skip-dependencies
+haxelib git hxcpp https://github.com/Psych-Slice/hxcpp.git 65b851f749a10c1df34f2ef55836bdec67ee81c2 --quiet --skip-dependencies
+
+haxelib git openfl https://github.com/FunkinCrew/openfl.git 74a51908a116d6df74be1083e219abb9fa057636 --quiet --skip-dependencies
+haxelib dev lime "$(pwd)/lime"
+
+haxelib install flixel-addons 3.3.2 --quiet --skip-dependencies
+haxelib install flixel-tools 1.5.1 --quiet --skip-dependencies
+haxelib install hscript-iris 1.1.3 --quiet --skip-dependencies
+haxelib install tjson 1.4.0 --quiet --skip-dependencies
+
+#Specific
+haxelib install hxdiscord_rpc 1.2.4 --quiet --skip-dependencies
+haxelib git hxCodec https://github.com/polybiusproxy/hxCodec.git 0a51aed0d9523d22a83e453ce7b593ec7fed4742 --skip-dependencies
+haxelib git linc_luajit https://github.com/superpowers04/linc_luajit 1906c4a96f6bb6df66562b3f24c62f4c5bba14a7 --skip-dependencies
+echo Finished!
