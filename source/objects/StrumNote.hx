@@ -256,10 +256,25 @@ class StrumNote extends FlxSprite
 			centerOffsets();
 			centerOrigin();
 		}
+		var name:String = animation.curAnim != null ? animation.curAnim.name : 'static';
 		if(useRGBShader)
 		{
-			var name:String = animation.curAnim != null ? animation.curAnim.name : 'static';
+			if(name != 'static') syncRGB();
 			rgbShader.enabled = name != 'static';
 		}
+		else if(rgbShader != null)
+		{
+			rgbShader.fallback = shaders.HueRecolor.forLane(noteData);
+			rgbShader.enabled = false;
+		}
+	}
+
+	function syncRGB():Void
+	{
+		var arr:Array<FlxColor> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel[noteData] : ClientPrefs.data.arrowRGB[noteData];
+		if(arr == null || arr.length < 3) return;
+		rgbShader.r = arr[0];
+		rgbShader.g = arr[1];
+		rgbShader.b = arr[2];
 	}
 }
