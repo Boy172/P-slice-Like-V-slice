@@ -1514,24 +1514,27 @@ class PlayState extends MusicBeatState
 			if (songData.needsVoices)
 			{
 				var sng_name = Paths.formatToSongPath(songData.song); // !
-				var legacy_path = Paths.getPath('songs/${sng_name}/Voices.ogg');
-				var opponent_path = Paths.getPath('songs/${sng_name}/Voices-Opponent.ogg');
+				var variation = Paths.songVariation(songData.song);
+				var legacy_path = Paths.getPath('songs/${sng_name}/Voices$variation.ogg');
+				var opponent_path = Paths.getPath('songs/${sng_name}/Voices-Opponent$variation.ogg');
 				var is_base_legacy_path = legacy_path.startsWith("assets/shared/");
 				var is_base_opponent_path = opponent_path.startsWith("assets/shared/");
 
 				var legacyVoices = Paths.voices(songData.song);
 				if (legacyVoices == null)
 				{
-					var playerVocals = Paths.voices(songData.song,
-						(boyfriend.vocalsFile == null || boyfriend.vocalsFile.length < 1) ? 'Player' : boyfriend.vocalsFile);
-					vocals.loadEmbedded(playerVocals);
+					var playerVocals = Paths.voicesFirst(songData.song,
+						[boyfriend.vocalsFile, 'Player', 'player', boyfriend.curCharacter]);
+					if (playerVocals != null)
+						vocals.loadEmbedded(playerVocals);
 				}
 				else
 					vocals.loadEmbedded(legacyVoices);
 
 				if (legacyVoices == null || (is_base_legacy_path == is_base_opponent_path))
 				{
-					var oppVocals = Paths.voices(songData.song, (dad.vocalsFile == null || dad.vocalsFile.length < 1) ? 'Opponent' : dad.vocalsFile);
+					var oppVocals = Paths.voicesFirst(songData.song,
+						[dad.vocalsFile, 'Opponent', 'opponent', dad.curCharacter]);
 					if (oppVocals != null && oppVocals.length > 0)
 						opponentVocals.loadEmbedded(oppVocals);
 				}
