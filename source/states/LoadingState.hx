@@ -608,10 +608,10 @@ class LoadingState extends MusicBeatState
 
 				if (PlayState.altInstrumentals != null)
 				{
-					songsToPrepare.push('${Paths.formatToSongPath(PlayState.altInstrumentals)}/Inst');
+					songsToPrepare.push('${Paths.formatToSongPath(PlayState.altInstrumentals)}/Inst${Paths.songVariation(PlayState.altInstrumentals)}');
 				}
 				else
-					songsToPrepare.push('$folder/Inst');
+					songsToPrepare.push('$folder/Inst${Paths.songVariation(folder)}');
 
 				var player1:String = song.player1;
 				var player2:String = song.player2;
@@ -624,14 +624,15 @@ class LoadingState extends MusicBeatState
 				preloadCharacter(player1, prefixVocals);
 				if (!dontPreloadDefaultVoices && prefixVocals != null)
 				{
-					if (Paths.fileExists('$prefixVocals-Player.${Paths.SOUND_EXT}', SOUND, false, 'songs')
-						&& Paths.fileExists('$prefixVocals-Opponent.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
+					var variation:String = Paths.songVariation(folder);
+					if (Paths.fileExists('$prefixVocals-Player$variation.${Paths.SOUND_EXT}', SOUND, false, 'songs')
+						&& Paths.fileExists('$prefixVocals-Opponent$variation.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
 					{
-						songsToPrepare.push('$prefixVocals-Player');
-						songsToPrepare.push('$prefixVocals-Opponent');
+						songsToPrepare.push('$prefixVocals-Player$variation');
+						songsToPrepare.push('$prefixVocals-Opponent$variation');
 					}
-					else if (Paths.fileExists('$prefixVocals.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
-						songsToPrepare.push(prefixVocals);
+					else if (Paths.fileExists('$prefixVocals$variation.${Paths.SOUND_EXT}', SOUND, false, 'songs'))
+						songsToPrepare.push(prefixVocals + variation);
 				}
 
 				if (player2 != player1)
@@ -846,7 +847,7 @@ class LoadingState extends MusicBeatState
 
 			if (prefixVocals != null && character.vocals_file != null && character.vocals_file.length > 0)
 			{
-				songsToPrepare.push(prefixVocals + "-" + character.vocals_file);
+				songsToPrepare.push(prefixVocals + "-" + character.vocals_file + Paths.songVariation(PlayState.SONG.song));
 				if (char == PlayState.SONG.player1)
 					dontPreloadDefaultVoices = true;
 			}
