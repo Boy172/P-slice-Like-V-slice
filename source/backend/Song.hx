@@ -131,7 +131,6 @@ class Song
 	{
 		if(folder == null) folder = jsonInput;
 		PlayState.SONG = getChart(jsonInput, folder);
-		NMVNoteSkin.setup(PlayState.SONG != null ? PlayState.SONG.arrowSkins : null);
 		loadedSongName = folder;
 		chartPath = _lastPath;
 		#if windows
