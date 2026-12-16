@@ -43,7 +43,6 @@ class StrumNote extends FlxSprite
 		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB)
 		{
 			useRGBShader = false;
-			rgbShader.fallback = shaders.HueRecolor.forLane(leData);
 			rgbShader.enabled = false;
 		}
 		
@@ -264,7 +263,7 @@ class StrumNote extends FlxSprite
 		}
 		else if(rgbShader != null)
 		{
-			rgbShader.fallback = shaders.HueRecolor.forLane(noteData);
+			rgbShader.fallback = name != 'static' ? shaders.HueRecolor.forLane(noteData) : null;
 			rgbShader.enabled = false;
 		}
 	}
