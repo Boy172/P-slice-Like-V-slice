@@ -90,16 +90,50 @@ class Paths
 	inline static public function music(key:String, ?modsAllowed:Bool = true):Sound
 		return returnSound('music/$key', modsAllowed);
 
+	static public function songVariation(song:String):String
+	{
+		var diff:String = Difficulty.getString(null, false);
+		if (diff == null)
+			return '';
+		diff = diff.trim().toLowerCase();
+		if (diff != 'erect' && diff != 'nightmare')
+			return '';
+		if (formatToSongPath(song).endsWith('-erect'))
+			return '';
+		return '-erect';
+	}
+
 	inline static public function inst(song:String, ?modsAllowed:Bool = true):Sound
-		return returnSound('${formatToSongPath(song)}/Inst', 'songs', modsAllowed);
+		return returnSound('${formatToSongPath(song)}/Inst${songVariation(song)}', 'songs', modsAllowed);
 
 	inline static public function voices(song:String, postfix:String = null, ?modsAllowed:Bool = true):Sound
 	{
 		var songKey:String = '${formatToSongPath(song)}/Voices';
 		if (postfix != null)
 			songKey += '-' + postfix;
-		// trace('songKey test: $songKey');
+		songKey += songVariation(song);
 		return returnSound(songKey, 'songs', modsAllowed, false);
+	}
+
+	static public function voicesFirst(song:String, ids:Array<String>, ?modsAllowed:Bool = true):Sound
+	{
+		for (id in ids)
+		{
+			if (id == null || id.length < 1)
+				continue;
+			var cur:String = id;
+			while (cur.length > 0)
+			{
+				var snd:Sound = voices(song, cur, modsAllowed);
+				if (snd != null)
+					return snd;
+				var cut:Int = cur.lastIndexOf('-');
+				if (cut < 0)
+					break;
+				cur = cur.substr(0, cut);
+			}
+		}
+		return null;
 	}
 
 	inline static public function soundRandom(key:String, min:Int, max:Int, ?modsAllowed:Bool = true)
