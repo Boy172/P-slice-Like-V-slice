@@ -31,7 +31,7 @@ import js.Browser;
 class AudioManager
 {
 	@:noCompletion
-	private static var AUDIO_CONFIG_VERSION:String = "1.5";
+	private static var AUDIO_CONFIG_VERSION:String = "1.6";
 
 	@:noCompletion
 	private static var resumeOnFocus:Bool = false;
@@ -223,9 +223,9 @@ class AudioManager
 		alConfig.push('frequency=48000');
 		alConfig.push('sample-type=float32');
 		alConfig.push('resampler=fast_bsinc24');
-		alConfig.push('hrtf=true');
+		alConfig.push('hrtf=false');
 		alConfig.push('stereo-mode=headphones');
-		alConfig.push('stereo-encoding=basic');
+		alConfig.push('stereo-encoding=uhj');
 		alConfig.push('cf_level=0');
 		alConfig.push('output-limiter=false');
 		alConfig.push('front-stablizer=false');
