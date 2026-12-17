@@ -90,8 +90,19 @@ class Paths
 	inline static public function music(key:String, ?modsAllowed:Bool = true):Sound
 		return returnSound('music/$key', modsAllowed);
 
+	static public function isPicoMix(song:String):Bool
+		return formatToSongPath(song).endsWith('-(pico-mix)');
+
+	static public function songAudioFolder(song:String):String
+	{
+		var folder:String = formatToSongPath(song);
+		return isPicoMix(song) ? folder.substr(0, folder.length - '-(pico-mix)'.length) : folder;
+	}
+
 	static public function songVariation(song:String):String
 	{
+		if (isPicoMix(song))
+			return '-pico';
 		var diff:String = Difficulty.getString(null, false);
 		if (diff == null)
 			return '';
@@ -103,16 +114,22 @@ class Paths
 		return '-erect';
 	}
 
-	inline static public function inst(song:String, ?modsAllowed:Bool = true):Sound
-		return returnSound('${formatToSongPath(song)}/Inst${songVariation(song)}', 'songs', modsAllowed);
-
-	inline static public function voices(song:String, postfix:String = null, ?modsAllowed:Bool = true):Sound
+	static public function inst(song:String, ?modsAllowed:Bool = true):Sound
 	{
-		var songKey:String = '${formatToSongPath(song)}/Voices';
-		if (postfix != null)
-			songKey += '-' + postfix;
-		songKey += songVariation(song);
-		return returnSound(songKey, 'songs', modsAllowed, false);
+		var pico:Bool = isPicoMix(song);
+		var snd:Sound = returnSound('${songAudioFolder(song)}/Inst${songVariation(song)}', 'songs', modsAllowed, !pico);
+		if (snd == null && pico)
+			snd = returnSound('${formatToSongPath(song)}/Inst', 'songs', modsAllowed);
+		return snd;
+	}
+
+	static public function voices(song:String, postfix:String = null, ?modsAllowed:Bool = true):Sound
+	{
+		var tail:String = postfix != null ? '-' + postfix : '';
+		var snd:Sound = returnSound('${songAudioFolder(song)}/Voices$tail${songVariation(song)}', 'songs', modsAllowed, false);
+		if (snd == null && isPicoMix(song))
+			snd = returnSound('${formatToSongPath(song)}/Voices$tail', 'songs', modsAllowed, false);
+		return snd;
 	}
 
 	static public function voicesFirst(song:String, ids:Array<String>, ?modsAllowed:Bool = true):Sound

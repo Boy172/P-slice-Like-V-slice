@@ -1513,7 +1513,7 @@ class PlayState extends MusicBeatState
 		{
 			if (songData.needsVoices)
 			{
-				var sng_name = Paths.formatToSongPath(songData.song); // !
+				var sng_name = Paths.songAudioFolder(songData.song); // !
 				var variation = Paths.songVariation(songData.song);
 				var legacy_path = Paths.getPath('songs/${sng_name}/Voices$variation.ogg');
 				var opponent_path = Paths.getPath('songs/${sng_name}/Voices-Opponent$variation.ogg');
@@ -4535,33 +4535,41 @@ override function destroy()
 	}
 
 	#if LUA_ALLOWED
-	for (lua in luaArray)
-	{
-		lua.call('onDestroy', []);
-		lua.stop();
-	}
+	if (luaArray != null)
+		for (lua in luaArray)
+		{
+			if (lua == null)
+				continue;
+			lua.call('onDestroy', []);
+			lua.stop();
+		}
 	luaArray = null;
 	FunkinLua.customFunctions.clear();
 	#end
 
 	#if HSCRIPT_ALLOWED
-	for (script in hscriptArray)
-		if (script != null)
-		{
-			script.call('onDestroy');
-			script.destroy();
-		}
+	if (hscriptArray != null)
+		for (script in hscriptArray)
+			if (script != null)
+			{
+				script.call('onDestroy');
+				script.destroy();
+			}
 
 	hscriptArray = null;
 	#end
 	stagesFunc(function(stage:BaseStage) stage.destroy());
 
-	FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyPress);
-	FlxG.stage.removeEventListener(KeyboardEvent.KEY_UP, onKeyRelease);
+	if (FlxG.stage != null)
+	{
+		FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyPress);
+		FlxG.stage.removeEventListener(KeyboardEvent.KEY_UP, onKeyRelease);
+	}
 
-	FlxG.camera.filters = [];
+	if (FlxG.camera != null)
+		FlxG.camera.filters = [];
 
-	#if FLX_PITCH FlxG.sound.music.pitch = 1; #end
+	#if FLX_PITCH if (FlxG.sound.music != null) FlxG.sound.music.pitch = 1; #end
 	FlxG.animationTimeScale = 1;
 
 	Note.globalRgbShaders = [];

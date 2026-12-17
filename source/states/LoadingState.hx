@@ -611,12 +611,14 @@ class LoadingState extends MusicBeatState
 					songsToPrepare.push('${Paths.formatToSongPath(PlayState.altInstrumentals)}/Inst${Paths.songVariation(PlayState.altInstrumentals)}');
 				}
 				else
-					songsToPrepare.push('$folder/Inst${Paths.songVariation(folder)}');
+					songsToPrepare.push('${Paths.songAudioFolder(folder)}/Inst${Paths.songVariation(folder)}');
+				if (Paths.isPicoMix(folder))
+					songsToPrepare.push('$folder/Inst');
 
 				var player1:String = song.player1;
 				var player2:String = song.player2;
 				var gfVersion:String = song.gfVersion;
-				var prefixVocals:String = song.needsVoices ? '$folder/Voices' : null;
+				var prefixVocals:String = song.needsVoices ? '${Paths.songAudioFolder(folder)}/Voices' : null;
 				if (gfVersion == null)
 					gfVersion = 'gf';
 
