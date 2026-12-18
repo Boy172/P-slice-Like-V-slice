@@ -35,6 +35,7 @@ typedef AnimArray = {
 	var loop:Bool;
 	var indices:Array<Int>;
 	var offsets:Array<Int>;
+	@:optional var assetPath:String;
 }
 
 class Character extends FlxSprite
@@ -78,6 +79,20 @@ class Character extends FlxSprite
 	public var noAntialiasing:Bool = false;
 	public var originalFlipX:Bool = false;
 	public var editorIsPlayer:Null<Bool> = null;
+
+	//Animations that live in a different atlas than the main one (V-Slice "assetPath")
+	public var animAssets:Map<String, String> = new Map<String, String>();
+	public var mainAtlasKey:String = '';
+
+	static function normalizeAsset(path:Dynamic):String
+	{
+		if(path == null) return null;
+		var text:String = Std.string(path).trim();
+		if(text.length == 0) return null;
+		var split:Int = text.indexOf(':');
+		if(split > 0) text = text.substr(split + 1);
+		return text.length == 0 ? null : text;
+	}
 
 	public function new(x:Float, y:Float, ?character:String = 'bf', ?isPlayer:Bool = false)
 	{
@@ -130,9 +145,28 @@ class Character extends FlxSprite
 	public function loadCharacterFile(json:Dynamic)
 	{
 		isAnimateAtlas = false;
+		animAssets = new Map<String, String>();
+		#if flxanimate
+		atlasPool = new Map<String, FlxAnimate>();
+		multiAtlas = false;
+		#end
+
+		var mainImage:String = json.image;
+		mainAtlasKey = mainImage;
+		var extraAssets:Array<String> = [];
+		var animList:Array<Dynamic> = json.animations;
+		if(animList != null)
+		{
+			for (entry in animList)
+			{
+				var assetKey:String = normalizeAsset(entry.assetPath);
+				if(assetKey != null && assetKey != mainImage && !extraAssets.contains(assetKey))
+					extraAssets.push(assetKey);
+			}
+		}
 
 		#if flxanimate
-		var animToFind:String = Paths.getPath('images/' + json.image + '/Animation.json', TEXT);
+		var animToFind:String = Paths.getPath('images/' + mainImage + '/Animation.json', TEXT);
 		if (NativeFileSystem.exists(animToFind))
 			isAnimateAtlas = true;
 		#end
@@ -142,7 +176,13 @@ class Character extends FlxSprite
 
 		if(!isAnimateAtlas)
 		{
-			frames = Paths.getMultiAtlas(json.image.split(','));
+			var sparrowImages:Array<String> = mainImage.split(',');
+			for (extra in extraAssets)
+			{
+				if(!NativeFileSystem.exists(Paths.getPath('images/' + extra + '/Animation.json', TEXT)))
+					sparrowImages.push(extra);
+			}
+			frames = Paths.getMultiAtlas(sparrowImages);
 		}
 		#if flxanimate
 		else
@@ -151,12 +191,35 @@ class Character extends FlxSprite
 			atlas.showPivot = false;
 			try
 			{
-				Paths.loadAnimateAtlas(atlas, json.image);
+				Paths.loadAnimateAtlas(atlas, mainImage);
 			}
 			catch(e:haxe.Exception)
 			{
-				FlxG.log.warn('Could not load atlas ${json.image}: $e');
+				FlxG.log.warn('Could not load atlas $mainImage: $e');
 				trace(e.stack);
+			}
+			atlasPool.set(mainImage, atlas);
+
+			for (extra in extraAssets)
+			{
+				if(!NativeFileSystem.exists(Paths.getPath('images/' + extra + '/Animation.json', TEXT)))
+				{
+					FlxG.log.warn('Extra atlas $extra of character $curCharacter is not an Animate atlas, skipping it');
+					continue;
+				}
+				var extraAtlas:FlxAnimate = new FlxAnimate();
+				extraAtlas.showPivot = false;
+				try
+				{
+					Paths.loadAnimateAtlas(extraAtlas, extra);
+					atlasPool.set(extra, extraAtlas);
+					multiAtlas = true;
+				}
+				catch(e:haxe.Exception)
+				{
+					FlxG.log.warn('Could not load atlas $extra: $e');
+					trace(e.stack);
+				}
 			}
 		}
 		#end
@@ -205,12 +268,24 @@ class Character extends FlxSprite
 				#if flxanimate
 				else
 				{
+					var target:FlxAnimate = atlas;
+					var assetKey:String = normalizeAsset(anim.assetPath);
+					if(assetKey != null && assetKey != mainImage)
+					{
+						var pooled:FlxAnimate = atlasPool.get(assetKey);
+						if(pooled != null)
+						{
+							target = pooled;
+							animAssets.set(animAnim, assetKey);
+						}
+					}
+
 					if(animIndices != null && animIndices.length > 0)
-						atlas.anim.addBySymbolIndices(animAnim, animName, animIndices, animFps, animLoop);
-					else if (atlas.anim.symbolDictionary.exists(animName)) //? Allow us to use labels please
-						atlas.anim.addBySymbol(animAnim, animName, animFps, animLoop);
+						target.anim.addBySymbolIndices(animAnim, animName, animIndices, animFps, animLoop);
+					else if (target.anim.symbolDictionary.exists(animName)) //? Allow us to use labels please
+						target.anim.addBySymbol(animAnim, animName, animFps, animLoop);
 					else //? Allow us to use labels please
-						atlas.anim.addByFrameLabel(animAnim, animName, animFps, animLoop);
+						target.anim.addByFrameLabel(animAnim, animName, animFps, animLoop);
 				}
 				#end
 
@@ -357,6 +432,7 @@ class Character extends FlxSprite
 		}
 		else
 		{
+			switchAtlas(AnimName);
 			atlas?.anim?.play(AnimName, Force, Reversed, Frame);
 			atlas?.update(0);
 		}
@@ -426,6 +502,21 @@ class Character extends FlxSprite
 	public var isAnimateAtlas(default, null):Bool = false;
 	#if flxanimate
 	public var atlas:FlxAnimate;
+	public var atlasPool:Map<String, FlxAnimate> = new Map<String, FlxAnimate>();
+	public var multiAtlas:Bool = false;
+
+	function switchAtlas(animName:String):Void
+	{
+		if(!multiAtlas) return;
+		var key:String = animAssets.exists(animName) ? animAssets.get(animName) : mainAtlasKey;
+		var next:FlxAnimate = atlasPool.get(key);
+		if(next != null && next != atlas && next.exists)
+		{
+			atlas = next;
+			copyAtlasValues();
+		}
+	}
+
 	public override function draw()
 	{
 		var lastAlpha:Float = alpha;
@@ -489,6 +580,11 @@ class Character extends FlxSprite
 
 	public override function destroy()
 	{
+		for (pooled in atlasPool)
+		{
+			if(pooled != atlas) FlxDestroyUtil.destroy(pooled);
+		}
+		atlasPool.clear();
 		atlas = FlxDestroyUtil.destroy(atlas);
 		super.destroy();
 	}
