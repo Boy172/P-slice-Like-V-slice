@@ -407,6 +407,8 @@ class CacheSystem
 		 */
 	private inline static function destroyGraphic(graphic:FlxGraphic)
 	{
+		if (graphic != null && graphic.useCount > 0)
+			return;
 		// free some gpu memory
 		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
 		graphic.bitmap.__texture.dispose();

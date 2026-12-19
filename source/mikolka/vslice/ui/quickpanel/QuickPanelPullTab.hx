@@ -41,6 +41,7 @@ class QuickPanelPullTab extends FlxSprite
     var folder:String = keyboard ? 'tabSquareKeyboard' : 'tabSquare';
     var data:Dynamic = haxe.Json.parse(keyboard ? QuickPanelTabData.KEYBOARD : QuickPanelTabData.TOUCH);
     atlas = new FlxAtlasFrames(Paths.image('quick-panel/$folder/spritemap1'));
+    graphic = atlas.parent;
     var sheet:Array<Array<Float>> = data.s;
     for (i in 0...sheet.length)
     {
