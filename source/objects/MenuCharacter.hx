@@ -89,4 +89,15 @@ class MenuCharacter extends FlxSprite
 				antialiasing = (charFile.antialiasing != false && ClientPrefs.data.antialiasing);
 		}
 	}
+
+	override function draw()
+	{
+		if (graphic != null && graphic.isDestroyed && character != null && character != '')
+		{
+			var lost:String = character;
+			character = null;
+			changeCharacter(lost);
+		}
+		super.draw();
+	}
 }
