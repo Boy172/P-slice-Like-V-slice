@@ -13,7 +13,8 @@ class MobileOptionsSubState extends BaseOptionsMenu
 	var storageTypes:Array<String> = ["INTERNAL", "EXTERNAL"];
 	var lastStorageType:String = ClientPrefs.data.storageType;
 	#end
-	final exControlTypes:Array<String> = ["NONE", "SINGLE", "DOUBLE","ARROWS"];
+	final exControlTypes:Array<String> = ["NONE", "SINGLE", "DOUBLE"];
+	final layoutTypes:Array<String> = ["Normal", "Arrows"];
 	final hintOptions:Array<String> = ["No Gradient", "No Gradient (Old)", "Gradient", "Bars only", "Hidden"];
 	var option:Option;
 
@@ -22,7 +23,11 @@ class MobileOptionsSubState extends BaseOptionsMenu
 		title = 'Mobile Options';
 		rpcTitle = 'Mobile Options Menu'; // for Discord Rich Presence, fuck it
 
-		option = new Option('Hitbox Layout', 'Select the layout for the hitboxes.\nSome contain extra programmable lanes.',
+		option = new Option('Hitbox Layout', 'Select the layout for the hitboxes.\nNormal: 4 full-height lanes.\nArrows: lanes placed over your arrows.',
+			'hitboxLayout', STRING, layoutTypes);
+		addOption(option);
+
+		option = new Option('Extra Hints', 'Select the extra programmable hitboxes.\nThey work with both layouts.',
 			'extraHints', STRING, exControlTypes);
 		addOption(option);
 

@@ -58,8 +58,10 @@ class MusicBeatSubstate extends FlxSubState
 	public function addHitbox(defaultDrawTarget:Bool = false):Void
 	{
 		var extraMode = MobileData.extraActions.get(ClientPrefs.data.extraHints);
+		if (extraMode == null || ClientPrefs.data.extraHints == "ARROWS")
+			extraMode = MobileData.extraActions.get("NONE");
 
-		hitbox = new Hitbox(extraMode,MobileData.getButtonsColors());
+		hitbox = new Hitbox(extraMode,MobileData.getButtonsColors(),ClientPrefs.data.hitboxLayout == "Arrows");
 
 		camControls = new FlxCamera();
 		camControls.bgColor.alpha = 0;

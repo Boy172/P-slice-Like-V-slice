@@ -34,11 +34,14 @@ class Hitbox extends MobileInputManager
 	var storedButtonsIDs:Map<String, Array<MobileInputID>> = new Map<String, Array<MobileInputID>>();
 	var hitboxType:HitboxType;
 	var arrowZones:Array<TouchButton> = null;
+	var zoneBuiltW:Array<Int> = [];
+	var zoneBuiltH:Array<Int> = [];
+	var zoneExtraMode:ExtraActions = NONE;
 
 	/**
 	 * Create the zone.
 	 */
-	public function new(?extraMode:ExtraActions = NONE, colorMap:Array<FlxColor>)
+	public function new(?extraMode:ExtraActions = NONE, colorMap:Array<FlxColor>, ?arrows:Bool = false)
 	{
 		super();
 		hitboxType = switch (ClientPrefs.data.hitboxType)
@@ -59,37 +62,55 @@ class Hitbox extends MobileInputManager
 		}
 
 		final HITBOX_NOTE_SIZE = FlxG.width / 4;
-		switch (extraMode)
+		var useArrows:Bool = arrows || extraMode == ARROWS;
+		zoneExtraMode = extraMode == ARROWS ? NONE : extraMode;
+
+		if (useArrows)
 		{
-			case NONE:
-				add(buttonLeft = createHint(0, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[0]));
-				add(buttonDown = createHint(HITBOX_NOTE_SIZE, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[1]));
-				add(buttonUp = createHint(HITBOX_NOTE_SIZE * 2, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[2]));
-				add(buttonRight = createHint(HITBOX_NOTE_SIZE * 3, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[3]));
-			case SINGLE:
-				add(buttonLeft = createHint(0, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[0]));
-				add(buttonDown = createHint(HITBOX_NOTE_SIZE, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[1]));
-				add(buttonUp = createHint(FlxG.width / 2, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[2]));
-				add(buttonRight = createHint(HITBOX_NOTE_SIZE * 3, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[3]));
-				add(buttonExtra = createHint(0, offsetFir, FlxG.width, Std.int(FlxG.height / 4), colorMap[4]));
-			case DOUBLE:
-				add(buttonLeft = createHint(0, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[0]));
-				add(buttonDown = createHint(HITBOX_NOTE_SIZE, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[1]));
-				add(buttonUp = createHint(FlxG.width / 2, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[2]));
-				add(buttonRight = createHint(HITBOX_NOTE_SIZE * 3, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[3]));
-				add(buttonExtra2 = createHint(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), colorMap[5]));
-				add(buttonExtra = createHint(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), colorMap[4]));
-			case ARROWS:
-				arrowZones = [];
-				add(buttonLeft = createZone());
-				add(buttonDown = createZone());
-				add(buttonUp = createZone());
-				add(buttonRight = createZone());
-				arrowZones.push(buttonLeft);
-				arrowZones.push(buttonDown);
-				arrowZones.push(buttonUp);
-				arrowZones.push(buttonRight);
-				layoutZones();
+			arrowZones = [];
+			add(buttonLeft = createZone(colorMap[0]));
+			add(buttonDown = createZone(colorMap[1]));
+			add(buttonUp = createZone(colorMap[2]));
+			add(buttonRight = createZone(colorMap[3]));
+			arrowZones.push(buttonLeft);
+			arrowZones.push(buttonDown);
+			arrowZones.push(buttonUp);
+			arrowZones.push(buttonRight);
+			layoutZones();
+
+			switch (zoneExtraMode)
+			{
+				case SINGLE:
+					add(buttonExtra = createHint(0, offsetFir, FlxG.width, Std.int(FlxG.height / 4), colorMap[4]));
+				case DOUBLE:
+					add(buttonExtra2 = createHint(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), colorMap[5]));
+					add(buttonExtra = createHint(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), colorMap[4]));
+				default:
+			}
+		}
+		else
+		{
+			switch (extraMode)
+			{
+				case NONE | ARROWS:
+					add(buttonLeft = createHint(0, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[0]));
+					add(buttonDown = createHint(HITBOX_NOTE_SIZE, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[1]));
+					add(buttonUp = createHint(HITBOX_NOTE_SIZE * 2, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[2]));
+					add(buttonRight = createHint(HITBOX_NOTE_SIZE * 3, 0, HITBOX_NOTE_SIZE, FlxG.height, colorMap[3]));
+				case SINGLE:
+					add(buttonLeft = createHint(0, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[0]));
+					add(buttonDown = createHint(HITBOX_NOTE_SIZE, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[1]));
+					add(buttonUp = createHint(FlxG.width / 2, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[2]));
+					add(buttonRight = createHint(HITBOX_NOTE_SIZE * 3, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[3]));
+					add(buttonExtra = createHint(0, offsetFir, FlxG.width, Std.int(FlxG.height / 4), colorMap[4]));
+				case DOUBLE:
+					add(buttonLeft = createHint(0, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[0]));
+					add(buttonDown = createHint(HITBOX_NOTE_SIZE, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[1]));
+					add(buttonUp = createHint(FlxG.width / 2, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[2]));
+					add(buttonRight = createHint(HITBOX_NOTE_SIZE * 3, offsetSec, HITBOX_NOTE_SIZE, Std.int(FlxG.height / 4) * 3, colorMap[3]));
+					add(buttonExtra2 = createHint(Std.int(FlxG.width / 2), offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), colorMap[5]));
+					add(buttonExtra = createHint(0, offsetFir, Std.int(FlxG.width / 2), Std.int(FlxG.height / 4), colorMap[4]));
+			}
 		}
 
 		for (button in Reflect.fields(this))
@@ -122,21 +143,29 @@ class Hitbox extends MobileInputManager
 		}
 	}
 
-	private function createZone():TouchButton
+	private function createZone(Color:Int = 0xFFFFFF):TouchButton
 	{
-		var zone:TouchButton = new TouchButton(0, 0);
-		zone.statusAlphas = [];
-		zone.statusIndicatorType = NONE;
-		zone.makeGraphic(1, 1, FlxColor.TRANSPARENT);
-		zone.alpha = 0.00001;
-		zone.onDown.callback = () -> onButtonDown.dispatch(zone);
-		zone.onOut.callback = zone.onUp.callback = () -> onButtonUp.dispatch(zone);
-		zone.immovable = zone.multiTouch = true;
-		zone.solid = zone.moves = false;
-		#if FLX_DEBUG
-		zone.ignoreDrawDebug = true;
-		#end
+		var zone:TouchButton = createHint(0, 0, Std.int(FlxG.width / 4), Std.int(FlxG.height * 0.6), Color);
+		zoneBuiltW.push(Std.int(FlxG.width / 4));
+		zoneBuiltH.push(Std.int(FlxG.height * 0.6));
 		return zone;
+	}
+
+	function refreshZoneGraphics(index:Int, w:Int, h:Int):Void
+	{
+		if (hitboxType == NONE)
+			return;
+		if (w < 8 || h < 8)
+			return;
+		if (Math.abs(w - zoneBuiltW[index]) <= 1 && Math.abs(h - zoneBuiltH[index]) <= 24)
+			return;
+
+		var zone:TouchButton = arrowZones[index];
+		zone.loadGraphic(createHintGraphic(w, h, hitboxType));
+		zone.label.loadGraphic(createHintGraphic(w, Math.max(1, Math.floor(h * 0.035)), hitboxType, true));
+		zone.label.offset.y = (ClientPrefs.data.hitbox2 ? -1 : 1) * (zone.frameHeight - zone.label.frameHeight) / 2;
+		zoneBuiltW[index] = w;
+		zoneBuiltH[index] = h;
 	}
 
 	override function update(elapsed:Float)
@@ -151,15 +180,30 @@ class Hitbox extends MobileInputManager
 		var game:PlayState = PlayState.instance;
 		var ready:Bool = game != null && game.playerStrums != null && game.playerStrums.length >= 4;
 
+		var bandH:Float = Std.int(FlxG.height / 4);
+		var minY:Float = 0;
+		var maxY:Float = FlxG.height;
+		if (zoneExtraMode != NONE)
+		{
+			if (ClientPrefs.data.hitbox2)
+				maxY = FlxG.height - bandH;
+			else
+				minY = bandH;
+		}
+
 		if (!ready)
 		{
+			var fallbackY:Float = Math.max(FlxG.height * 0.4, minY);
 			for (i in 0...4)
 			{
 				var zone:TouchButton = arrowZones[i];
+				var zw:Int = Std.int(FlxG.width / 4);
+				var zh:Int = Std.int(Math.max(1, maxY - fallbackY));
 				zone.x = FlxG.width / 4 * i;
-				zone.y = FlxG.height * 0.4;
-				zone.width = FlxG.width / 4;
-				zone.height = 161 * 8;
+				zone.y = fallbackY;
+				refreshZoneGraphics(i, zw, zh);
+				zone.width = zw;
+				zone.height = zh;
 			}
 			return;
 		}
@@ -173,6 +217,8 @@ class Hitbox extends MobileInputManager
 
 		var strum0:StrumNote = game.playerStrums.members[0];
 		var top:Float = strum0.y + strum0.height / 2 - 80.5 - 220;
+		top = Math.max(top, minY);
+		var zoneH:Int = Std.int(Math.max(1, maxY - top));
 
 		var edges:Array<Float> = [centers[0] - (centers[1] - centers[0]) / 2];
 		for (i in 1...4)
@@ -182,10 +228,12 @@ class Hitbox extends MobileInputManager
 		for (i in 0...4)
 		{
 			var zone:TouchButton = arrowZones[i];
+			var zw:Int = Std.int(Math.max(1, edges[i + 1] - edges[i]));
 			zone.x = edges[i];
 			zone.y = top;
+			refreshZoneGraphics(i, zw, zoneH);
 			zone.width = edges[i + 1] - edges[i];
-			zone.height = 161 * 8;
+			zone.height = zoneH;
 		}
 	}
 

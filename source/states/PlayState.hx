@@ -303,7 +303,7 @@ class PlayState extends MusicBeatState
 	override public function create()
 	{
 		#if TOUCH_CONTROLS_ALLOWED
-		arrowsLayout = ClientPrefs.data.extraHints == "ARROWS" && controls.mobileC;
+		arrowsLayout = ClientPrefs.data.hitboxLayout == "Arrows" && controls.mobileC;
 		if (arrowsLayout)
 		{
 			if (ClientPrefs.forcedDownScroll == null) ClientPrefs.forcedDownScroll = ClientPrefs.data.downScroll;

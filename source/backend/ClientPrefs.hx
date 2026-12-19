@@ -10,6 +10,7 @@ import states.InitState;
 @:structInit class SaveVariables {
 	// Mobile and Mobile Controls Releated
 	public var extraHints:String = "NONE"; // hitbox extra hint option
+	public var hitboxLayout:String = "Normal"; // hitbox layout option (Normal / Arrows)
 	public var hitbox2:Bool = true; // hitbox extra button position option
 	public var dynamicColors:Bool = true; // yes cause its cool -Karim
 	public var controlsAlpha:Float = 0.6;
@@ -258,6 +259,16 @@ class ClientPrefs {
 		for (key in Reflect.fields(data))
 			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key))
 				Reflect.setField(data, key, Reflect.field(FlxG.save.data, key));
+
+		if (data.extraHints == "ARROWS")
+		{
+			data.hitboxLayout = "Arrows";
+			data.extraHints = "NONE";
+		}
+		if (data.hitboxLayout != "Normal" && data.hitboxLayout != "Arrows")
+			data.hitboxLayout = "Normal";
+		if (data.extraHints != "NONE" && data.extraHints != "SINGLE" && data.extraHints != "DOUBLE")
+			data.extraHints = "NONE";
 		
 		if(Main.debugDisplay != null){
 			Main.debugDisplay.isAdvanced = data.fpsRework;
