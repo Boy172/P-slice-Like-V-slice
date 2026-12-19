@@ -166,6 +166,15 @@ class Song
 		return rawData != null ? parseJSON(rawData, jsonInput) : null;
 	}
 
+	public static function chartExists(jsonInput:String, ?folder:String):Bool
+	{
+		if(folder == null) folder = jsonInput;
+		var formattedFolder:String = Paths.formatToSongPath(folder);
+		var formattedSong:String = Paths.formatToSongPath(jsonInput);
+		if(NativeFileSystem.exists(Paths.json('$formattedFolder/$formattedSong'))) return true;
+		return nmvChartPath(formattedFolder, formattedSong) != null;
+	}
+
 	static function nmvChartPath(folder:String, song:String):String
 	{
 		var diff:String = song;

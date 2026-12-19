@@ -85,6 +85,12 @@ class Note extends FlxSprite
 
 	public var rgbShader:RGBShaderReference;
 	public static var globalRgbShaders:Array<RGBPalette> = [];
+
+	public static function rgbActive():Bool
+	{
+		return ClientPrefs.data.useRGBNotes && !(PlayState.SONG != null && PlayState.SONG.disableNoteRGB == true);
+	}
+
 	public var inEditor:Bool = false;
 
 	public var animSuffix:String = '';
@@ -103,7 +109,7 @@ class Note extends FlxSprite
 		texture: null,
 		antialiasing: !PlayState.isPixelStage,
 		useGlobalShader: false,
-		useRGBShader: (PlayState.SONG != null) ? !(PlayState.SONG.disableNoteRGB == true) : true,
+		useRGBShader: Note.rgbActive(),
 		r: -1,
 		g: -1,
 		b: -1,
@@ -275,7 +281,7 @@ class Note extends FlxSprite
 		{
 			rgbShader = new RGBShaderReference(this, initializeGlobalRGBShader(noteData));
 			rgbShader.fallback = shaders.HueRecolor.forLane(noteData);
-			if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB) rgbShader.enabled = false;
+			if(!Note.rgbActive()) rgbShader.enabled = false;
 			texture = '';
 
 			x += swagWidth * (noteData);

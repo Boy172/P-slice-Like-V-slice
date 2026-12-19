@@ -40,7 +40,7 @@ class StrumNote extends FlxSprite
 
 		rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(leData));
 		rgbShader.enabled = false;
-		if(PlayState.SONG != null && PlayState.SONG.disableNoteRGB)
+		if(!Note.rgbActive())
 		{
 			useRGBShader = false;
 			rgbShader.enabled = false;

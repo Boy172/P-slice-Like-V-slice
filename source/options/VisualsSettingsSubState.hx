@@ -108,6 +108,12 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		option.decimals = 1;
 		addOption(option);
 
+		var option:Option = new Option('Use RGB Notes',
+			'If unchecked, notes, strums and splashes use their original colors instead of the RGB palette.',
+			'useRGBNotes',
+			BOOL);
+		addOption(option);
+
 		var option:Option = new Option('Hide HUD',
 			'If checked, hides most HUD elements.',
 			'hideHud',

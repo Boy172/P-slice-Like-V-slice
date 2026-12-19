@@ -435,8 +435,7 @@ class NotesColorSubState extends MusicBeatSubstate
 						modeBG.visible = notesBG.visible = false;
 						curSelectedNote = note.ID;
 						onModeColumn = false;
-						bigNote.rgbShader.parent = Note.globalRgbShaders[note.ID];
-						bigNote.shader = Note.globalRgbShaders[note.ID].shader;
+						setBigNoteShader(note.ID);
 						updateNotes();
 						FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 					}
@@ -636,8 +635,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		
 		modeBG.visible = false;
 		notesBG.visible = true;
-		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
-		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
+		setBigNoteShader(curSelectedNote);
 		updateNotes();
 		FlxG.sound.play(Paths.sound('scrollMenu'));
 	}
@@ -715,7 +713,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		{
 			Note.initializeGlobalRGBShader(i);
 			var newNote:StrumNote = new StrumNote(150 + (480 / dataArray.length * i), 200, i, 0);
-			newNote.useRGBShader = true;
+			newNote.useRGBShader = ClientPrefs.data.useRGBNotes;
 			newNote.setGraphicSize(102);
 			newNote.updateHitbox();
 			newNote.ID = i;
@@ -726,8 +724,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		bigNote.setPosition(250, 325);
 		bigNote.setGraphicSize(250);
 		bigNote.updateHitbox();
-		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
-		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
+		setBigNoteShader(curSelectedNote);
 		for (i in 0...Note.colArray.length)
 		{
 			if(!onPixel) bigNote.animation.addByPrefix('note$i', Note.colArray[i] + '0', 24, true);
@@ -784,6 +781,25 @@ class NotesColorSubState extends MusicBeatSubstate
 			case 2:
 				getShader().b = strumRGB.b = color;
 		}
+
+		if(!ClientPrefs.data.useRGBNotes) refreshPlainPreview();
+	}
+
+	function refreshPlainPreview()
+	{
+		bigNote.shader = shaders.HueRecolor.forLane(curSelectedNote);
+		for (note in myNotes)
+		{
+			var anim = note.animation.curAnim;
+			note.rgbShader.fallback = (anim != null && anim.name != 'static') ? shaders.HueRecolor.forLane(note.ID) : null;
+			note.rgbShader.enabled = false;
+		}
+	}
+
+	function setBigNoteShader(index:Int)
+	{
+		bigNote.rgbShader.parent = Note.globalRgbShaders[index];
+		bigNote.shader = ClientPrefs.data.useRGBNotes ? Note.globalRgbShaders[index].shader : shaders.HueRecolor.forLane(index);
 	}
 
 	function setShaderColor(value:FlxColor) dataArray[curSelectedNote][curSelectedMode] = value;

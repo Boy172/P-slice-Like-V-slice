@@ -38,6 +38,7 @@ import states.InitState;
 	public var noteSkin:String = 'Default';
 	public var splashSkin:String = 'Psych';
 	public var holdSkin:String = 'Vanilla';
+	public var useRGBNotes:Bool = true;
 	public var splashAlpha:Float = 0.6;
 	public var holdSplashAlpha:Float = 0.6;
 	public var lowQuality:Bool = false;

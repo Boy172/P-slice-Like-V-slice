@@ -42,6 +42,7 @@ class PauseSubState extends MusicBeatSubstate
 
 	var menuItems:Array<String> = [];
 	var difficultyChoices:Array<String> = [];
+	var difficultyIndexes:Array<Int> = [];
 	var curSelected:Int = 0;
 
 	#if TOUCH_CONTROLS_ALLOWED
@@ -111,7 +112,12 @@ class PauseSubState extends MusicBeatSubstate
 			PlayState.instance.preparePauseUI();
 
 		for (i in 0...Difficulty.list.length)
+		{
+			if (findChartFolder(i) == null)
+				continue;
+			difficultyIndexes.push(i);
 			difficultyChoices.push(Difficulty.getString(i));
+		}
 		difficultyChoices.push('BACK');
 
 		menuItems = computeMenu();
@@ -176,6 +182,31 @@ class PauseSubState extends MusicBeatSubstate
 		super.create();
 	}
 
+	function findChartFolder(diffIdx:Int):Null<String>
+	{
+		var diffName:String = Difficulty.getString(diffIdx);
+		var original:String = Paths.formatToSongPath(PlayState.SONG.song);
+		var preferred:String = original;
+		if (FreeplayMeta.getMeta(original).allowErectVariants)
+		{
+			if (original.endsWith("-erect") && diffName != "Erect" && diffName != "Nightmare")
+				preferred = original.substring(0, original.length - "-erect".length);
+			else if (!original.endsWith("-erect") && (diffName == "Erect" || diffName == "Nightmare"))
+				preferred = original + "-erect";
+		}
+		var baseName:String = original.endsWith("-erect") ? original.substring(0, original.length - "-erect".length) : original;
+		var erectName:String = baseName + "-erect";
+		var wantsErect:Bool = diffName == "Erect" || diffName == "Nightmare";
+		var loadedFolder:String = Song.loadedSongName != null ? Paths.formatToSongPath(Song.loadedSongName) : original;
+		var candidates:Array<String> = [preferred, wantsErect ? erectName : baseName, loadedFolder, original, baseName, erectName];
+		for (cand in candidates)
+		{
+			if (Song.chartExists(Highscore.formatSong(cand, diffIdx), cand))
+				return cand;
+		}
+		return null;
+	}
+
 	function computeMenu():Array<String>
 	{
 		if (inVid)
@@ -201,7 +232,7 @@ class PauseSubState extends MusicBeatSubstate
 
 		if (SHOW_EXTRA_ENTRIES || PlayState.chartingMode)
 			list.push('Chart Editor');
-		if (Difficulty.list.length > 1)
+		if (difficultyIndexes.length > 1)
 			list.push('Change Difficulty');
 		if (!PlayState.chartingMode && !PlayState.instance.practiceMode)
 			list.push('Enable Practice Mode');
@@ -487,45 +518,19 @@ class PauseSubState extends MusicBeatSubstate
 			if (menuItems == difficultyChoices)
 			{
 				var songLowercase:String = Paths.formatToSongPath(PlayState.SONG.song);
-				var originalSongLowercase:String = songLowercase;
-				var useErect = FreeplayMeta.getMeta(songLowercase).allowErectVariants;
-				if (useErect)
-				{
-					var curDiffText = selectedOption;
-					if (songLowercase.endsWith("-erect") && curDiffText != "Erect" && curDiffText != "Nightmare")
-					{
-						songLowercase = songLowercase.substring(0, songLowercase.length - "-erect".length);
-					}
-					else if (!songLowercase.endsWith("-erect") && (curDiffText == "Erect" || curDiffText == "Nightmare"))
-					{
-						songLowercase = songLowercase + "-erect";
-					}
-				}
-				var poop:String = Highscore.formatSong(songLowercase, curSelected);
+				var poop:String = null;
 				try
 				{
 					if (menuItems.length - 1 != curSelected && difficultyChoices.contains(selectedOption))
 					{
-						var baseName:String = originalSongLowercase.endsWith("-erect") ? originalSongLowercase.substring(0, originalSongLowercase.length - "-erect".length) : originalSongLowercase;
-						var erectName:String = baseName + "-erect";
-						var wantsErect:Bool = selectedOption == "Erect" || selectedOption == "Nightmare";
-						var loadedFolder:String = Song.loadedSongName != null ? Paths.formatToSongPath(Song.loadedSongName) : originalSongLowercase;
-						var candidates:Array<String> = [songLowercase, wantsErect ? erectName : baseName, loadedFolder, originalSongLowercase, baseName, erectName];
-						var chosen:String = null;
-						for (cand in candidates)
-						{
-							if (Song.getChart(Highscore.formatSong(cand, curSelected), cand) != null)
-							{
-								chosen = cand;
-								break;
-							}
-						}
-						if (chosen == null)
-							throw new haxe.Exception('Missing chart: $poop');
-						songLowercase = chosen;
-						poop = Highscore.formatSong(songLowercase, curSelected);
+						var diffIdx:Int = difficultyIndexes[curSelected];
+						var folder:String = findChartFolder(diffIdx);
+						if (folder == null)
+							throw new haxe.Exception('Missing chart for difficulty: $selectedOption');
+						songLowercase = folder;
+						poop = Highscore.formatSong(songLowercase, diffIdx);
 						Song.loadFromJson(poop, songLowercase);
-						PlayState.storyDifficulty = curSelected;
+						PlayState.storyDifficulty = diffIdx;
 						MusicBeatState.resetState();
 						FlxG.sound.music.volume = 0;
 						PlayState.changedDifficulty = true;
