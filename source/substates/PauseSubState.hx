@@ -487,6 +487,7 @@ class PauseSubState extends MusicBeatSubstate
 			if (menuItems == difficultyChoices)
 			{
 				var songLowercase:String = Paths.formatToSongPath(PlayState.SONG.song);
+				var originalSongLowercase:String = songLowercase;
 				var useErect = FreeplayMeta.getMeta(songLowercase).allowErectVariants;
 				if (useErect)
 				{
@@ -505,6 +506,24 @@ class PauseSubState extends MusicBeatSubstate
 				{
 					if (menuItems.length - 1 != curSelected && difficultyChoices.contains(selectedOption))
 					{
+						var baseName:String = originalSongLowercase.endsWith("-erect") ? originalSongLowercase.substring(0, originalSongLowercase.length - "-erect".length) : originalSongLowercase;
+						var erectName:String = baseName + "-erect";
+						var wantsErect:Bool = selectedOption == "Erect" || selectedOption == "Nightmare";
+						var loadedFolder:String = Song.loadedSongName != null ? Paths.formatToSongPath(Song.loadedSongName) : originalSongLowercase;
+						var candidates:Array<String> = [songLowercase, wantsErect ? erectName : baseName, loadedFolder, originalSongLowercase, baseName, erectName];
+						var chosen:String = null;
+						for (cand in candidates)
+						{
+							if (Song.getChart(Highscore.formatSong(cand, curSelected), cand) != null)
+							{
+								chosen = cand;
+								break;
+							}
+						}
+						if (chosen == null)
+							throw new haxe.Exception('Missing chart: $poop');
+						songLowercase = chosen;
+						poop = Highscore.formatSong(songLowercase, curSelected);
 						Song.loadFromJson(poop, songLowercase);
 						PlayState.storyDifficulty = curSelected;
 						MusicBeatState.resetState();
