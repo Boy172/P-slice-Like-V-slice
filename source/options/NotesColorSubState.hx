@@ -26,6 +26,9 @@ class NotesColorSubState extends MusicBeatSubstate
 	var hexTypeNum:Int = -1;
 	var hexTypeVisibleTimer:Float = 0;
 
+	var resetButton:FlxSprite;
+	var resetBusy:Bool = false;
+
 	var copyButton:FlxSprite;
 	var pasteButton:FlxSprite;
 
@@ -148,7 +151,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		var tipText:String;
 
 		if (controls.mobileC) {
-			tipText = "Press C to Reset the selected Note Part.";
+			tipText = "Tap the reset button to Reset the selected Note Part.";
 			tipY = 0;
 		} else
 			tipText = Language.getPhrase('note_colors_tip', 'Press RESET to Reset the selected Note Part.');
@@ -181,7 +184,19 @@ class NotesColorSubState extends MusicBeatSubstate
 		touchPad.buttonC.x = 0;
 		touchPad.buttonC.y = FlxG.height - 135;
 		touchPad.buttonB.visible = touchPad.buttonB.active = false;
+		touchPad.buttonC.visible = touchPad.buttonC.active = false;
 		#end
+
+		resetButton = new FlxSprite(20, FlxG.height - 190);
+		resetButton.frames = Paths.getSparrowAtlas('resetButton');
+		resetButton.animation.addByIndices('idle', 'reset', [0], '', 24, false);
+		resetButton.animation.addByIndices('confirm', 'reset', [for (i in 1...23) i], '', 24, false);
+		resetButton.animation.play('idle');
+		resetButton.scale.set(0.5, 0.5);
+		resetButton.updateHitbox();
+		resetButton.antialiasing = ClientPrefs.data.antialiasing;
+		resetButton.alpha = 0.8;
+		add(resetButton);
 
 		backButton = new FunkinBackButton(FlxG.width - 230, FlxG.height - 190, () -> goBack(false), 1.0);
 		add(backButton);
@@ -222,6 +237,8 @@ class NotesColorSubState extends MusicBeatSubstate
 		}
 
 		super.update(elapsed);
+
+		updateResetButton();
 
 		// Early controller checking
 		if(FlxG.gamepads.anyJustPressed(ANY)) controls.controllerMode = true;
@@ -499,29 +516,64 @@ class NotesColorSubState extends MusicBeatSubstate
 		}
 		else if(#if TOUCH_CONTROLS_ALLOWED touchPad.buttonC.justPressed || #end controls.RESET && hexTypeNum < 0)
 		{
-			if(FlxG.keys.pressed.SHIFT || FlxG.gamepads.anyPressed(LEFT_SHOULDER))
-			{
-				for (i in 0...3)
-				{
-					var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
-					var color:FlxColor = !onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][i] :
-													ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][i];
-					switch(i)
-					{
-						case 0:
-							getShader().r = strumRGB.r = color;
-						case 1:
-							getShader().g = strumRGB.g = color;
-						case 2:
-							getShader().b = strumRGB.b = color;
-					}
-					dataArray[curSelectedNote][i] = color;
-				}
-			}
-			setShaderColor(!onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][curSelectedMode] : ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][curSelectedMode]);
-			FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
-			updateColors();
+			resetSelected(FlxG.keys.pressed.SHIFT || FlxG.gamepads.anyPressed(LEFT_SHOULDER));
 		}
+	}
+
+	function resetSelected(full:Bool)
+	{
+		if(full)
+		{
+			for (i in 0...3)
+			{
+				var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
+				var color:FlxColor = !onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][i] :
+												ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][i];
+				switch(i)
+				{
+					case 0:
+						getShader().r = strumRGB.r = color;
+					case 1:
+						getShader().g = strumRGB.g = color;
+					case 2:
+						getShader().b = strumRGB.b = color;
+				}
+				dataArray[curSelectedNote][i] = color;
+			}
+		}
+		setShaderColor(!onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][curSelectedMode] : ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][curSelectedMode]);
+		FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
+		updateColors();
+	}
+
+	function updateResetButton()
+	{
+		if (resetBusy || resetButton == null) return;
+
+		var pressed:Bool = false;
+		if (controls.controllerMode)
+		{
+			pressed = controls.ACCEPT && FlxG.overlap(controllerPointer, resetButton);
+		}
+		else
+		{
+			for (touch in FlxG.touches.list)
+				if (touch.justPressed && touch.overlaps(resetButton))
+					pressed = true;
+			if (!pressed && FlxG.mouse.justPressed && FlxG.mouse.overlaps(resetButton))
+				pressed = true;
+		}
+
+		if (!pressed) return;
+
+		resetBusy = true;
+		resetButton.animation.play('confirm', true);
+		resetButton.animation.onFinish.addOnce(function(name:String)
+		{
+			resetBusy = false;
+			resetButton.animation.play('idle');
+		});
+		resetSelected(FlxG.keys.pressed.SHIFT || FlxG.gamepads.anyPressed(LEFT_SHOULDER));
 	}
 
 	function pointerOverlaps(obj:Dynamic)
