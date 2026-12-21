@@ -112,7 +112,10 @@ jobs:
       - name: Compilar nativos de Android
         if: steps.state.outputs.done != 'true'
         shell: bash
-        run: haxelib run lime rebuild android -release -nocolor -nocffi
+        run: |
+          cd "$RUNNER_TEMP/lime-build"
+          pwd
+          haxelib run lime rebuild android -release -nocolor -nocffi
 
       - name: Sustituir Lime del repositorio
         if: steps.state.outputs.done != 'true'
