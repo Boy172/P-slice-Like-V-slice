@@ -59,6 +59,7 @@ jobs:
             grep -n 'c++20' project/lib/openal-files.xml || true
           fi
           if [ -f project/Build.xml ]; then
+            grep -q 'name="HXCPP_CPP20"' project/Build.xml || sed -i '0,/<set name="LIME_/s##<set name="HXCPP_CPP20" value="1" />\n    <set name="LIME_#' project/Build.xml
             grep -q 'HXCPP_NO_CPP11' project/Build.xml || sed -i 's#\(<set name="HXCPP_CPP20" value="1" />\)#\1\n    <set name="HXCPP_NO_CPP11" value="1" />#' project/Build.xml
             grep -n 'HXCPP_NO_CPP11\|HXCPP_CPP20' project/Build.xml || true
           fi
