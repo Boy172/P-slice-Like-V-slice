@@ -66,8 +66,13 @@ jobs:
           ls project/lib/cairo | head -20 || true
           find project/lib/cairo -name 'cairo-ft*' | head || true
           echo "Se desactiva cairo porque el juego no lo usa"
-          sed -i '/<set name="LIME_CAIRO" value="1" \/>/d' project/Build.xml
-          grep -n 'LIME_CAIRO' project/Build.xml | head || true
+          grep -n -i 'LIME_CAIRO' project/Build.xml || true
+          sed -i -E '/<set[[:space:]]+name="LIME_CAIRO"/d' project/Build.xml
+          sed -i -E 's#<files[[:space:]]+id="native-toolkit-cairo"[^>]*/>##' project/Build.xml
+          : > project/src/bindings/cairo/CairoBindings.cpp
+          echo "--- despues"
+          grep -n -i 'cairo' project/Build.xml || true
+          wc -c project/src/bindings/cairo/CairoBindings.cpp
 
       - name: Configurar NDK
         if: steps.state.outputs.done != 'true'
