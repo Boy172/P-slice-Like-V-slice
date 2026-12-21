@@ -65,11 +65,9 @@ jobs:
           git -C "$RUNNER_TEMP/lime-src" submodule status --recursive | head -60 || true
           ls project/lib/cairo | head -20 || true
           find project/lib/cairo -name 'cairo-ft*' | head || true
-          if [ ! -f project/lib/cairo/src/cairo-ft.h ]; then
-            echo "cairo-ft.h no existe: se desactiva cairo porque el juego no lo usa"
-            sed -i '/<set name="LIME_CAIRO" value="1" \/>/d' project/Build.xml
-            grep -n 'LIME_CAIRO' project/Build.xml | head || true
-          fi
+          echo "Se desactiva cairo porque el juego no lo usa"
+          sed -i '/<set name="LIME_CAIRO" value="1" \/>/d' project/Build.xml
+          grep -n 'LIME_CAIRO' project/Build.xml | head || true
 
       - name: Configurar NDK
         if: steps.state.outputs.done != 'true'
