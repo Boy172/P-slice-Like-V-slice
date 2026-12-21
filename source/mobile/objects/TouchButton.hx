@@ -176,6 +176,8 @@ class TypedTouchButton<T:FlxSprite> extends FlxSprite implements IFlxInput
 
 	public var canChangeLabelAlpha:Bool = true;
 
+	public var vibrateOnPress:Bool = true;
+
 	/**
 	 * Creates a new `FlxTypedButton` object with a gray background.
 	 *
@@ -382,7 +384,8 @@ class TypedTouchButton<T:FlxSprite> extends FlxSprite implements IFlxInput
 	function onDownHandler():Void
 	{
 		status = TouchButton.PRESSED;
-		HapticUtil.vibrate(0, 0.01, 0.5, 0.1);
+		if (vibrateOnPress)
+			HapticUtil.vibrate(0, 0.01, 0.5, 0.1);
 		input.press();
 		onDown.fire(); // Order matters here, because onDown.fire() could cause a state change and destroy this object.
 	}

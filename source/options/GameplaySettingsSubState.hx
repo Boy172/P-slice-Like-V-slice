@@ -53,12 +53,27 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
-		var option:Option = new Option('Vibrations',
-			"If checked, your device will vibrate at some cases.",
-			'vibrating',
-			BOOL);
+		#if mobile
+		var option:Option = new Option('Haptics',
+			'When enabled, the game plays haptic feedback effects.\nAll: menus and notes. Notes Only: just notes. None: off.',
+			'hapticsMode',
+			STRING,
+			['All', 'Notes Only', 'None']);
 		addOption(option);
 		option.onChange = onChangeVibration;
+
+		var option:Option = new Option('Haptics Intensity',
+			'Intensity multiplier for all haptic feedback effects.',
+			'hapticsIntensity',
+			FLOAT);
+		option.scrollSpeed = 2;
+		option.minValue = 0.1;
+		option.maxValue = 5;
+		option.changeValue = 0.1;
+		option.decimals = 1;
+		addOption(option);
+		option.onChange = onChangeVibration;
+		#end
 
 		var option:Option = new Option('Sustains as One Note',
 			"If checked, Hold Notes can't be pressed if you miss,\nand count as a single Hit/Miss.\nUncheck this if you prefer the old Input System.",
@@ -144,6 +159,7 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 
 	function onChangeVibration()
 	{
-		HapticUtil.vibrate(0, Constants.DEFAULT_VIBRATION_DURATION);
+		HapticUtil.vibrate(0, Constants.DEFAULT_VIBRATION_DURATION, Constants.DEFAULT_VIBRATION_AMPLITUDE, Constants.DEFAULT_VIBRATION_SHARPNESS,
+			[HapticUtil.HapticsMode.ALL, HapticUtil.HapticsMode.NOTES_ONLY]);
 	}
 }

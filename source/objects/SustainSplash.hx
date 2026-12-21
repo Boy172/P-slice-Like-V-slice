@@ -85,6 +85,39 @@ class SustainSplash extends FlxSprite
 		playHold();
 	}
 
+	static function readShaderVector(param:Dynamic):Array<Float>
+	{
+		if (param == null)
+			return null;
+		var value:Array<Float> = param.value;
+		return value != null ? value.copy() : null;
+	}
+
+	function applyNoteShader(daNote:Note, noteData:Int):Void
+	{
+		var data:Dynamic = daNote.shader != null ? daNote.shader.data : null;
+		var r:Array<Float> = data != null ? readShaderVector(data.r) : null;
+		var g:Array<Float> = data != null ? readShaderVector(data.g) : null;
+		var b:Array<Float> = data != null ? readShaderVector(data.b) : null;
+		var mult:Array<Float> = data != null ? readShaderVector(data.mult) : null;
+
+		if (r != null && g != null && b != null && mult != null)
+		{
+			var ref:objects.NoteSplash.PixelSplashShaderRef = new objects.NoteSplash.PixelSplashShaderRef();
+			ref.shader.r.value = r;
+			ref.shader.g.value = g;
+			ref.shader.b.value = b;
+			ref.shader.mult.value = mult;
+			shader = ref.shader;
+		}
+		else if (!Note.rgbActive() && noteData > -1)
+		{
+			var ref:objects.NoteSplash.PixelSplashShaderRef = new objects.NoteSplash.PixelSplashShaderRef();
+			ref.copyValues(Note.initializeGlobalRGBShader(noteData % Note.colArray.length));
+			shader = ref.shader;
+		}
+	}
+
 	public function setupSusSplash(strum:StrumNote, daNote:Note, ?playbackRate:Float = 1):Void
 	{
 		final lengthToGet:Int = !daNote.isSustainNote ? daNote.tail.length : daNote.parent.tail.length;
@@ -105,16 +138,9 @@ class SustainSplash extends FlxSprite
 			playHold();
 		clipRect = new flixel.math.FlxRect(0, !PlayState.isPixelStage ? 0 : -210, frameWidth, frameHeight);
 
-		if (perColor)
-			shader = null;
-		else if (daNote.shader != null)
-		{
-			shader = new objects.NoteSplash.PixelSplashShaderRef().shader;
-			shader.data.r.value = daNote.shader.data.r.value;
-			shader.data.g.value = daNote.shader.data.g.value;
-			shader.data.b.value = daNote.shader.data.b.value;
-			shader.data.mult.value = daNote.shader.data.mult.value;
-		}
+		shader = null;
+		if (!perColor)
+			applyNoteShader(daNote, strum.noteData);
 
 		strumNote = strum;
 		alpha = ClientPrefs.data.holdSplashAlpha - (1 - strumNote.alpha);

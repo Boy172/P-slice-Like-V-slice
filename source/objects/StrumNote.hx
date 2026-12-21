@@ -5,14 +5,19 @@ import flixel.graphics.frames.FlxAtlasFrames;
 
 import shaders.RGBPalette;
 import shaders.RGBPalette.RGBShaderReference;
+import mikolka.funkin.utils.NoteVibrationsHandler;
+import mikolka.funkin.utils.NoteVibrationsHandler.NoteStatus;
 
 class StrumNote extends FlxSprite
 {
+	public static final CONFIRM_HOLD_TIME:Float = 0.15;
+
 	public var rgbShader:RGBShaderReference;
 	public var resetAnim:Float = 0;
 	public var isHeld:Void->Bool = null;
-	var holding:Bool = false;
-	var tapTimer:Float = -1;
+	public var noteVibrations:NoteVibrationsHandler = null;
+	public var holdActive:Bool = false;
+	var confirmHoldTimer:Float = -1;
 	public var noteData:Int = 0;
 	public var baseAlpha:Float = 1;
 	public var baseScale:FlxPoint = FlxPoint.get(1, 1);
@@ -103,18 +108,22 @@ class StrumNote extends FlxSprite
 					animation.add('static', [0]);
 					animation.add('pressed', [4, 8], 12, false);
 					animation.add('confirm', [12, 16], 24, false);
+					animation.add('confirm-hold', [12, 16], 24, false);
 				case 1:
 					animation.add('static', [1]);
 					animation.add('pressed', [5, 9], 12, false);
 					animation.add('confirm', [13, 17], 24, false);
+					animation.add('confirm-hold', [13, 17], 24, false);
 				case 2:
 					animation.add('static', [2]);
 					animation.add('pressed', [6, 10], 12, false);
 					animation.add('confirm', [14, 18], 12, false);
+					animation.add('confirm-hold', [14, 18], 12, false);
 				case 3:
 					animation.add('static', [3]);
 					animation.add('pressed', [7, 11], 12, false);
 					animation.add('confirm', [15, 19], 24, false);
+					animation.add('confirm-hold', [15, 19], 24, false);
 			}
 		}
 		else
@@ -133,19 +142,19 @@ class StrumNote extends FlxSprite
 				case 0:
 					animation.addByPrefix('static', 'arrowLEFT');
 					animation.addByPrefix('pressed', 'left press', 24, false);
-					animation.addByPrefix('confirm', 'left confirm', 24, false);
+					addConfirmAnimations('left');
 				case 1:
 					animation.addByPrefix('static', 'arrowDOWN');
 					animation.addByPrefix('pressed', 'down press', 24, false);
-					animation.addByPrefix('confirm', 'down confirm', 24, false);
+					addConfirmAnimations('down');
 				case 2:
 					animation.addByPrefix('static', 'arrowUP');
 					animation.addByPrefix('pressed', 'up press', 24, false);
-					animation.addByPrefix('confirm', 'up confirm', 24, false);
+					addConfirmAnimations('up');
 				case 3:
 					animation.addByPrefix('static', 'arrowRIGHT');
 					animation.addByPrefix('pressed', 'right press', 24, false);
-					animation.addByPrefix('confirm', 'right confirm', 24, false);
+					addConfirmAnimations('right');
 			}
 		}
 		updateHitbox();
@@ -156,13 +165,72 @@ class StrumNote extends FlxSprite
 		}
 	}
 
+	function addConfirmAnimations(dir:String):Void
+	{
+		var holdPrefix:String = null;
+		for (candidate in ['$dir confirm hold', '$dir confirm-hold', '$dir confirm loop'])
+		{
+			if (hasPrefixFrames(candidate))
+			{
+				holdPrefix = candidate;
+				break;
+			}
+		}
+
+		if (holdPrefix == null)
+		{
+			animation.addByPrefix('confirm', '$dir confirm', 24, false);
+			return;
+		}
+
+		var confirmNames:Array<String> = framesNamed('$dir confirm', holdPrefix);
+		var holdNames:Array<String> = framesNamed(holdPrefix, null);
+		if (confirmNames.length > 0)
+			animation.addByNames('confirm', confirmNames, 24, false);
+		if (holdNames.length > 0)
+			animation.addByNames('confirm-hold', holdNames, 24, false);
+	}
+
+	function hasPrefixFrames(prefix:String):Bool
+	{
+		if (frames == null)
+			return false;
+		for (frame in frames.frames)
+		{
+			if (frame.name != null && frame.name.startsWith(prefix))
+				return true;
+		}
+		return false;
+	}
+
+	function framesNamed(prefix:String, excludePrefix:String):Array<String>
+	{
+		var names:Array<String> = [];
+		if (frames == null)
+			return names;
+		for (frame in frames.frames)
+		{
+			if (frame.name == null || !frame.name.startsWith(prefix))
+				continue;
+			if (excludePrefix != null && frame.name.startsWith(excludePrefix))
+				continue;
+			names.push(frame.name);
+		}
+		names.sort(function(a:String, b:String):Int
+		{
+			var indexA:Null<Int> = Std.parseInt(a.substr(prefix.length));
+			var indexB:Null<Int> = Std.parseInt(b.substr(prefix.length));
+			if (indexA != null && indexB != null && indexA != indexB)
+				return indexA < indexB ? -1 : 1;
+			return a < b ? -1 : (a > b ? 1 : 0);
+		});
+		return names;
+	}
+
 	function onVSliceAnimFinished(name:String):Void
 	{
-		if(name == 'confirm' && holding)
-		{
-			holding = false;
-			playAnim('confirm', true);
-		}
+		if (player == 1 && name == 'confirm')
+			confirmHoldTimer = 0;
 	}
 
 	function currentAnimName():String
@@ -170,43 +238,95 @@ class StrumNote extends FlxSprite
 		return animation.curAnim != null ? animation.curAnim.name : '';
 	}
 
+	function animFinished():Bool
+	{
+		return animation.curAnim == null || animation.curAnim.finished;
+	}
+
+	function setStatus(status:NoteStatus):Void
+	{
+		if (player == 1 && noteVibrations != null)
+			noteVibrations.setStatus(noteData, status);
+	}
+
+	function playStaticAnim():Void
+	{
+		playAnim('static', true);
+	}
+
+	function playPressAnim():Void
+	{
+		if (animation.exists('pressed'))
+			playAnim('pressed', true);
+	}
+
+	function playConfirmAnim():Void
+	{
+		if (animation.exists('confirm'))
+			playAnim('confirm', true);
+		confirmHoldTimer = player == 1 ? -1 : 0;
+	}
+
 	public function vPlayStatic():Void
 	{
-		holding = false;
-		tapTimer = -1;
-		playAnim('static', true);
+		holdActive = false;
+		resetAnim = 0;
+		playStaticAnim();
+		setStatus(NoteStatus.idle);
 	}
 
 	public function vPlayPress():Void
 	{
-		holding = false;
-		tapTimer = -1;
-		playAnim('pressed', true);
+		holdActive = false;
+		resetAnim = 0;
+		playPressAnim();
+		setStatus(NoteStatus.pressed);
 	}
 
 	public function vPlayConfirm(?hasTail:Bool = false):Void
 	{
-		playAnim('confirm', true);
-		holding = hasTail;
-		tapTimer = hasTail ? -1 : Conductor.crochet * 0.0005;
+		playConfirmAnim();
+		setStatus(NoteStatus.confirm);
+		holdActive = hasTail;
+		if (!hasTail)
+			resetAnim = 0;
+	}
+
+	public function vHoldConfirm():Void
+	{
+		setStatus(NoteStatus.holdConfirm);
+
+		var name:String = currentAnimName();
+		if (name == 'confirm-hold')
+			return;
+
+		if (name == 'confirm')
+		{
+			if (animFinished())
+			{
+				confirmHoldTimer = -1;
+				if (animation.exists('confirm-hold'))
+					playAnim('confirm-hold', false);
+			}
+		}
+		else if (animation.exists('confirm'))
+		{
+			playAnim('confirm', false);
+		}
 	}
 
 	public function vNoteHit(sustain:Bool, time:Float, ?hasTail:Bool = false):Void
 	{
-		if(sustain)
+		if (sustain)
 		{
-			if(currentAnimName() != 'confirm')
-			{
-				playAnim('confirm', true);
-				holding = true;
-			}
-			tapTimer = -1;
+			holdActive = true;
+			vHoldConfirm();
 			resetAnim = time;
 		}
 		else
 		{
 			vPlayConfirm(hasTail);
-			resetAnim = 0;
+			resetAnim = hasTail ? time : 0;
 		}
 	}
 
@@ -218,34 +338,50 @@ class StrumNote extends FlxSprite
 	}
 
 	override function update(elapsed:Float) {
-		updateVSlice(elapsed);
 		super.update(elapsed);
+		updateVSlice(elapsed);
 	}
 
 	function updateVSlice(elapsed:Float):Void
 	{
-		if(resetAnim > 0) {
+		var held:Bool = isHeld != null && isHeld();
+
+		if (confirmHoldTimer >= 0)
+		{
+			confirmHoldTimer += elapsed * FlxG.animationTimeScale;
+			if (confirmHoldTimer >= CONFIRM_HOLD_TIME)
+			{
+				confirmHoldTimer = -1;
+				playStaticAnim();
+			}
+		}
+
+		if (resetAnim > 0)
+		{
 			resetAnim -= elapsed;
-			if(resetAnim <= 0) {
+			if (resetAnim <= 0)
+			{
 				resetAnim = 0;
-				holding = false;
-				if(isHeld != null && isHeld()) vPlayPress();
-				else vPlayStatic();
+				if (holdActive && player == 1 && noteVibrations != null)
+					noteVibrations.tryHoldNoteVibration(true);
+				if (held)
+					vPlayPress();
+				else
+					vPlayStatic();
 			}
 		}
 
-		if(tapTimer >= 0) {
-			tapTimer -= elapsed;
-			if(tapTimer < 0) {
-				tapTimer = -1;
-				if(currentAnimName() == 'confirm') {
-					if(isHeld != null && isHeld()) vPlayPress();
-					else vPlayStatic();
-				}
-			}
+		if (holdActive)
+			vHoldConfirm();
+
+		if (held && currentAnimName() == 'static')
+		{
+			playPressAnim();
+			setStatus(NoteStatus.pressed);
 		}
 
-		if(isHeld != null && currentAnimName() == 'static' && isHeld()) vPlayPress();
+		if (!held && isHeld != null)
+			setStatus(NoteStatus.idle);
 	}
 
 	public function playAnim(anim:String, ?force:Bool = false) {

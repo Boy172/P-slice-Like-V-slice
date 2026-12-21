@@ -3,7 +3,7 @@ package mikolka.funkin.utils;
 import mikolka.compatibility.VsliceOptions;
 import flixel.tweens.FlxTween;
 import flixel.math.FlxMath;
-#if mubile
+#if mobile
 import extension.haptics.Haptic;
 #end
 /**
@@ -15,7 +15,12 @@ class HapticUtil
    * Tween that is used in increasingVibrate function for tweening vibration amplitude.
    */
   public static var amplitudeTween:FlxTween;
-  public static final hapticsIntensityMultiplier:Float = 1;
+
+  public static var hapticsIntensityMultiplier(get, never):Float;
+
+  public static var hapticsMode(get, never):HapticsMode;
+
+  static var hapticsFailed:Bool = false;
 
   /**
    * A default vibration preset.
@@ -43,7 +48,7 @@ class HapticUtil
     if (!HapticUtil.hapticsAvailable) return;
 
     final hapticsModes:Array<HapticsMode> = targetHapticsModes ?? [HapticsMode.ALL];
-    //if (!hapticsModes.contains(Preferences.hapticsMode)) return;
+    if (!hapticsModes.contains(hapticsMode)) return;
 
     final amplitudeValue = FlxMath.bound(amplitude * hapticsIntensityMultiplier, 0, Constants.MAX_VIBRATION_AMPLITUDE);
 
@@ -61,14 +66,36 @@ class HapticUtil
         amplitudes[i] = amplitudeValue;
         sharpnesses[i] = sharpness;
       }
-      #if mubile
-      Haptic.vibratePattern(durations, amplitudes, sharpnesses);
+      #if mobile
+      if (!hapticsFailed)
+      {
+        try
+        {
+          Haptic.vibratePattern(durations, amplitudes, sharpnesses);
+        }
+        catch (e:Dynamic)
+        {
+          hapticsFailed = true;
+          trace('Haptics failed: $e');
+        }
+      }
       #end
     }
     else
     {
-      #if mubile
-      Haptic.vibrateOneShot(duration, amplitudeValue, sharpness);
+      #if mobile
+      if (!hapticsFailed)
+      {
+        try
+        {
+          Haptic.vibrateOneShot(duration, amplitudeValue, sharpness);
+        }
+        catch (e:Dynamic)
+        {
+          hapticsFailed = true;
+          trace('Haptics failed: $e');
+        }
+      }
       #end
     }
 
@@ -125,11 +152,22 @@ class HapticUtil
 
   static function get_hapticsAvailable():Bool
   {
-
-    //if (Preferences.hapticsMode != HapticsMode.NONE) return true;
-
-
     return VsliceOptions.VIBRATION;
+  }
+
+  static function get_hapticsMode():HapticsMode
+  {
+    return switch (ClientPrefs.data.hapticsMode)
+    {
+      case 'None': HapticsMode.NONE;
+      case 'Notes Only': HapticsMode.NOTES_ONLY;
+      default: HapticsMode.ALL;
+    }
+  }
+
+  static function get_hapticsIntensityMultiplier():Float
+  {
+    return ClientPrefs.data.hapticsIntensity;
   }
 }
 

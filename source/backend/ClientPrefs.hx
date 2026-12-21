@@ -22,7 +22,8 @@ import states.InitState;
 	public var hitboxType:String = "Gradient";
 	public var popUpRating:Bool = true;
 	public var vsync:Bool = false;
-	public var vibrating:Bool = false;
+	public var hapticsMode:String = 'All';
+	public var hapticsIntensity:Float = 1;
 
 	public var favSongIds:Array<String> = [];
 	public var lastFreeplayMod:String = '||bf';
@@ -265,6 +266,14 @@ class ClientPrefs {
 			data.hitboxLayout = "Arrows";
 			data.extraHints = "NONE";
 		}
+		if (!Reflect.hasField(FlxG.save.data, 'hapticsMode') && Reflect.hasField(FlxG.save.data, 'vibrating'))
+			data.hapticsMode = Reflect.field(FlxG.save.data, 'vibrating') == true ? 'All' : 'None';
+		if (data.hapticsMode != 'All' && data.hapticsMode != 'Notes Only' && data.hapticsMode != 'None')
+			data.hapticsMode = 'All';
+		if (Math.isNaN(data.hapticsIntensity))
+			data.hapticsIntensity = 1;
+		data.hapticsIntensity = FlxMath.bound(data.hapticsIntensity, 0.1, 5);
+
 		if (data.hitboxLayout != "Normal" && data.hitboxLayout != "Arrows")
 			data.hitboxLayout = "Normal";
 		if (data.extraHints != "NONE" && data.extraHints != "SINGLE" && data.extraHints != "DOUBLE")

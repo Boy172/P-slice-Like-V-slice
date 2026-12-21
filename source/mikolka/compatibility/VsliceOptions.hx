@@ -43,7 +43,7 @@ class VsliceOptions {
     }
     public static var VIBRATION(get,never):Bool;    
     public static function get_VIBRATION():Bool {
-        return ClientPrefs.data.vibrating;
+        return ClientPrefs.data.hapticsMode != 'None';
     }
     public static var LAST_MOD(get,set):CharSave; //format: "mod_dir||char_name"
     public static function get_LAST_MOD():CharSave {

@@ -718,6 +718,7 @@ class EditorPlayState extends MusicBeatSubstate
 		plrInputNotes.sort(PlayState.sortHitNotes);
 
 		var shouldMiss:Bool = !ClientPrefs.data.ghostTapping;
+		var noteConfirmed:Bool = false;
 
 		if (plrInputNotes.length != 0) { // slightly faster than doing `> 0` lol
 			var funnyNote:Note = plrInputNotes[0]; // front note
@@ -739,17 +740,15 @@ class EditorPlayState extends MusicBeatSubstate
 			}
 
 			goodNoteHit(funnyNote);
+			noteConfirmed = funnyNote.wasGoodHit && !funnyNote.hitCausesMiss;
 		}
 
 		//more accurate hit time for the ratings? part 2 (Now that the calculations are done, go back to the time it was before for not causing a note stutter)
 		Conductor.songPosition = lastTime;
 
 		var spr:StrumNote = playerStrums.members[key];
-		if(spr != null && spr.animation.curAnim.name != 'confirm')
-		{
+		if(spr != null && !noteConfirmed)
 			spr.vPlayPress();
-			spr.resetAnim = 0;
-		}
 	}
 
 	private function onKeyRelease(event:KeyboardEvent):Void
@@ -765,10 +764,7 @@ class EditorPlayState extends MusicBeatSubstate
 	{
 		var spr:StrumNote = playerStrums.members[key];
 		if(spr != null)
-		{
 			spr.vPlayStatic();
-			spr.resetAnim = 0;
-		}
 	}
 
 	#if TOUCH_CONTROLS_ALLOWED
@@ -831,6 +827,12 @@ class EditorPlayState extends MusicBeatSubstate
 	}
 
 	
+	function sustainHoldTime(note:Note):Float
+	{
+		var lastPiece:Bool = note.isSustainNote && note.parent != null && note.parent.tail.length > 0 && note.parent.tail[note.parent.tail.length - 1] == note;
+		return Conductor.stepCrochet * (lastPiece ? 1 : 1.25) / 1000 / playbackRate;
+	}
+
 	function opponentNoteHit(note:Note):Void
 	{
 		if (PlayState.SONG.needsVoices && opponentVocals.length <= 0)
@@ -838,7 +840,7 @@ class EditorPlayState extends MusicBeatSubstate
 
 		var strum:StrumNote = opponentStrums.members[Std.int(Math.abs(note.noteData))];
 		if(strum != null) {
-			strum.vNoteHit(note.isSustainNote, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+			strum.vNoteHit(note.isSustainNote, sustainHoldTime(note), note.tail.length > 0);
 		}
 		note.hitByOpponent = true;
 
@@ -874,7 +876,7 @@ class EditorPlayState extends MusicBeatSubstate
 		}
 
 		var spr:StrumNote = playerStrums.members[note.noteData];
-		if(spr != null) spr.vNoteHit(note.isSustainNote, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+		if(spr != null) spr.vNoteHit(note.isSustainNote, sustainHoldTime(note), note.tail.length > 0);
 		vocals.volume = 1;
 
 		spawnHoldSplashOnNote(note);

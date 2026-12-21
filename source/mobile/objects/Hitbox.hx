@@ -240,6 +240,7 @@ class Hitbox extends MobileInputManager
 	private function createHint(X:Float, Y:Float, Width:Float, Height:Float, Color:Int = 0xFFFFFF):TouchButton
 	{
 		var hint = new TouchButton(X, Y);
+		hint.vibrateOnPress = false;
 		hint.statusAlphas = [];
 		hint.statusIndicatorType = NONE;
 		hint.loadGraphic(createHintGraphic(Width, Height,hitboxType));
