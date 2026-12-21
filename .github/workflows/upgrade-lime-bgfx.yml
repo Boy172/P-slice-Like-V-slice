@@ -1,0 +1,150 @@
+name: Upgrade Lime BGFX
+
+on:
+  push:
+    branches:
+      - lime-bgfx
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upgrade-lime-bgfx
+  cancel-in-progress: false
+
+env:
+  HAXE_VERSION: 4.3.6
+  HXCPP_COMMIT: 65b851f749a10c1df34f2ef55836bdec67ee81c2
+  LIME_COMMIT: c5f07ea9b548ccac51d73ade3f4e4c02def4f830
+
+jobs:
+  upgrade:
+    name: Upgrade Lime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Comprobar si Lime ya esta actualizado
+        id: state
+        shell: bash
+        run: |
+          if [ -f lime/.bgfx-upgraded ]; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            echo "Lime ya esta actualizado: $(cat lime/.bgfx-upgraded)"
+          else
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Descargar Lime nuevo
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          git clone https://github.com/FunkinCrew/lime.git "$RUNNER_TEMP/lime-src"
+          git -C "$RUNNER_TEMP/lime-src" checkout "$LIME_COMMIT"
+          git -C "$RUNNER_TEMP/lime-src" submodule update --init --recursive --depth 1 || git -C "$RUNNER_TEMP/lime-src" submodule update --init --recursive
+          git -C "$RUNNER_TEMP/lime-src" submodule foreach --quiet --recursive 'echo "$displaypath"' > "$RUNNER_TEMP/submodules.txt"
+          cat "$RUNNER_TEMP/submodules.txt"
+
+      - name: Preparar copia de compilacion
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          rsync -a --exclude='.git' "$RUNNER_TEMP/lime-src/" "$RUNNER_TEMP/lime-build/"
+          cd "$RUNNER_TEMP/lime-build"
+          if [ -f project/lib/openal-files.xml ]; then
+            grep -q 'value="-std=c++20"' project/lib/openal-files.xml || sed -i 's#\(<compilerflag value="-Wno-switch" if="android" />\)#\1\n        <compilerflag value="-std=c++20" if="android || linux" />\n        <compilerflag value="/std:c++20" if="windows" />#' project/lib/openal-files.xml
+            grep -n 'c++20' project/lib/openal-files.xml || true
+          fi
+          if [ -f project/Build.xml ]; then
+            grep -q 'HXCPP_NO_CPP11' project/Build.xml || sed -i 's#\(<set name="HXCPP_CPP20" value="1" />\)#\1\n    <set name="HXCPP_NO_CPP11" value="1" />#' project/Build.xml
+            grep -n 'HXCPP_NO_CPP11\|HXCPP_CPP20' project/Build.xml || true
+          fi
+
+      - name: Configurar NDK
+        if: steps.state.outputs.done != 'true'
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Configurar Haxe
+        if: steps.state.outputs.done != 'true'
+        uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Instalar librerias de Haxe
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
+          haxelib setup "$HOME/haxelib"
+          haxelib git hxcpp https://github.com/Psych-Slice/hxcpp.git $HXCPP_COMMIT --quiet
+          haxelib install format --quiet
+          haxelib install hxp --quiet
+
+      - name: Activar cache de hxcpp
+        if: steps.state.outputs.done != 'true'
+        run: echo "HXCPP_COMPILE_CACHE=$HOME/.hxcpp" >> $GITHUB_ENV
+
+      - name: Enlazar y configurar Lime
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          haxelib dev lime "$RUNNER_TEMP/lime-build"
+          haxelib run lime config ANDROID_NDK_ROOT "${{ steps.ndk.outputs.ndk-path }}" -nocffi
+          haxelib run lime config ANDROID_SETUP true -nocffi
+
+      - name: Compilar nativos de Android
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: haxelib run lime rebuild android -release -nocolor -nocffi
+
+      - name: Sustituir Lime del repositorio
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          test -d "$RUNNER_TEMP/lime-build/ndll/Android" || { echo "No se generaron los nativos de Android"; exit 1; }
+          rm -rf lime
+          mkdir lime
+          EXCLUDES=(--exclude='.git')
+          while read -r sub; do
+            [ -n "$sub" ] && EXCLUDES+=(--exclude="/$sub")
+          done < "$RUNNER_TEMP/submodules.txt"
+          rsync -a "${EXCLUDES[@]}" "$RUNNER_TEMP/lime-src/" lime/
+          mkdir -p lime/ndll
+          cp -r "$RUNNER_TEMP/lime-build/ndll/Android" lime/ndll/Android
+          echo "$LIME_COMMIT" > lime/.bgfx-upgraded
+          du -sh lime
+          find lime/ndll -type f | head -50
+
+      - name: Inyectar la seleccion de renderer
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          python3 - <<'EOF'
+          p = 'lime/templates/haxe/ApplicationMain.hx'
+          t = open(p, encoding='utf-8', newline='').read()
+          needle = 'app.createWindow(attributes);'
+          if needle not in t:
+              raise SystemExit('no se encontro createWindow en la plantilla')
+          if 'RendererUtil' not in t:
+              t = t.replace(needle, '#if lime_bgfx\nmikolka.funkin.utils.RendererUtil.applyRenderer();\n#end\n' + needle, 1)
+              open(p, 'w', encoding='utf-8', newline='').write(t)
+          print('plantilla lista')
+          EOF
+          grep -n -B2 -A2 'RendererUtil' lime/templates/haxe/ApplicationMain.hx
+
+      - name: Guardar en la rama
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A lime
+          git add -f lime/ndll lime/.bgfx-upgraded
+          git commit -m "Upgrade Lime to FunkinCrew c5f07ea (BGFX) with Android natives"
+          git push

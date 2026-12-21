@@ -99,6 +99,22 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		option.onChange = onChangeFramerate;
 		#end
 
+		#if lime_bgfx
+		var rendererNames:Array<String> = RendererUtil.getAvailableNames();
+		if (rendererNames.length > 2)
+		{
+			var storedRenderer:String = RendererUtil.readStored();
+			ClientPrefs.data.renderer = rendererNames.contains(storedRenderer) ? storedRenderer : RendererUtil.AUTO;
+			var option:Option = new Option('Renderer',
+				'Which render backend the game should run on. Requires a restart.\nCurrently running ' + RendererUtil.currentName(),
+				'renderer',
+				STRING,
+				rendererNames);
+			option.onChange = onChangeRenderer;
+			addOption(option);
+		}
+		#end
+
 		super();
 		insert(1, boyfriend);
 	}
@@ -112,6 +128,11 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 				sprite.antialiasing = ClientPrefs.data.antialiasing;
 			}
 		}
+	}
+
+	function onChangeRenderer()
+	{
+		RendererUtil.store(ClientPrefs.data.renderer);
 	}
 
 	function onChangeFramerate()

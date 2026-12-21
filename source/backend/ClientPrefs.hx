@@ -24,6 +24,7 @@ import states.InitState;
 	public var vsync:Bool = false;
 	public var hapticsMode:String = 'All';
 	public var hapticsIntensity:Float = 1;
+	public var renderer:String = 'Auto';
 
 	public var favSongIds:Array<String> = [];
 	public var lastFreeplayMod:String = '||bf';

@@ -11,8 +11,7 @@ haxelib git flixel-animate https://github.com/MaybeMaru/flixel-animate.git c5e33
 haxelib git funkin.vis https://github.com/FunkinCrew/funkVis 22b1ce089dd924f15cdc4632397ef3504d464e90 --quiet --skip-dependencies
 haxelib git hxcpp https://github.com/Psych-Slice/hxcpp.git 65b851f749a10c1df34f2ef55836bdec67ee81c2 --quiet --skip-dependencies
 
-haxelib git openfl https://github.com/FunkinCrew/openfl.git 74a51908a116d6df74be1083e219abb9fa057636 --quiet --skip-dependencies
-python3 setup/patch-openfl.py || exit 1
+haxelib git openfl https://github.com/FunkinCrew/openfl.git a9c473b10bc18af9d0101d9837aa96b8bfacc047 --quiet --skip-dependencies
 haxelib dev lime "$(pwd)/lime"
 
 haxelib install flixel-addons 3.3.2 --quiet --skip-dependencies
