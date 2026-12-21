@@ -59,7 +59,6 @@ jobs:
             grep -n 'c++20' project/lib/openal-files.xml || true
           fi
           if [ -f project/Build.xml ]; then
-            grep -q 'name="HXCPP_CPP20"' project/Build.xml || sed -i '0,/<set name="LIME_/s##<set name="HXCPP_CPP20" value="1" />\n    <set name="LIME_#' project/Build.xml
             grep -q 'HXCPP_NO_CPP11' project/Build.xml || sed -i 's#\(<set name="HXCPP_CPP20" value="1" />\)#\1\n    <set name="HXCPP_NO_CPP11" value="1" />#' project/Build.xml
             grep -n 'HXCPP_NO_CPP11\|HXCPP_CPP20' project/Build.xml || true
           fi
@@ -97,6 +96,9 @@ jobs:
           haxelib git hxcpp https://github.com/Psych-Slice/hxcpp.git $HXCPP_COMMIT --quiet
           haxelib install format --quiet
           haxelib install hxp --quiet
+          TOOLCHAIN="$HOME/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml"
+          sed -i 's#<cppflag value="-std=c++17" if="HXCPP_CPP17" />#<cppflag value="-std=c++20" />#' "$TOOLCHAIN"
+          grep -n 'std=c++20' "$TOOLCHAIN"
 
       - name: Activar cache de hxcpp
         if: steps.state.outputs.done != 'true'
@@ -112,6 +114,7 @@ jobs:
 
       - name: Compilar nativos de Android
         if: steps.state.outputs.done != 'true'
+        timeout-minutes: 90
         shell: bash
         run: |
           cd "$RUNNER_TEMP/lime-build"
