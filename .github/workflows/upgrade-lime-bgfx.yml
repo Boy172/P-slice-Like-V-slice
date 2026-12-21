@@ -62,6 +62,14 @@ jobs:
             grep -q 'HXCPP_NO_CPP11' project/Build.xml || sed -i 's#\(<set name="HXCPP_CPP20" value="1" />\)#\1\n    <set name="HXCPP_NO_CPP11" value="1" />#' project/Build.xml
             grep -n 'HXCPP_NO_CPP11\|HXCPP_CPP20' project/Build.xml || true
           fi
+          git -C "$RUNNER_TEMP/lime-src" submodule status --recursive | head -60 || true
+          ls project/lib/cairo | head -20 || true
+          find project/lib/cairo -name 'cairo-ft*' | head || true
+          if [ ! -f project/lib/cairo/src/cairo-ft.h ]; then
+            echo "cairo-ft.h no existe: se desactiva cairo porque el juego no lo usa"
+            sed -i '/<set name="LIME_CAIRO" value="1" \/>/d' project/Build.xml
+            grep -n 'LIME_CAIRO' project/Build.xml | head || true
+          fi
 
       - name: Configurar NDK
         if: steps.state.outputs.done != 'true'
