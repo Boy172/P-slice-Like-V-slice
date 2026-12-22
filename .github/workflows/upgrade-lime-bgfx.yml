@@ -31,9 +31,9 @@ jobs:
         id: state
         shell: bash
         run: |
-          if [ -f lime/.bgfx-upgraded ]; then
+          if [ -f lime/.bgfx-upgraded-2 ]; then
             echo "done=true" >> "$GITHUB_OUTPUT"
-            echo "Lime ya esta actualizado: $(cat lime/.bgfx-upgraded)"
+            echo "Lime ya esta actualizado: $(cat lime/.bgfx-upgraded-2)"
           else
             echo "done=false" >> "$GITHUB_OUTPUT"
           fi
@@ -62,17 +62,12 @@ jobs:
             grep -q 'HXCPP_NO_CPP11' project/Build.xml || sed -i 's#\(<set name="HXCPP_CPP20" value="1" />\)#\1\n    <set name="HXCPP_NO_CPP11" value="1" />#' project/Build.xml
             grep -n 'HXCPP_NO_CPP11\|HXCPP_CPP20' project/Build.xml || true
           fi
-          git -C "$RUNNER_TEMP/lime-src" submodule status --recursive | head -60 || true
-          ls project/lib/cairo | head -20 || true
-          find project/lib/cairo -name 'cairo-ft*' | head || true
-          echo "Se desactiva cairo porque el juego no lo usa"
-          grep -n -i 'LIME_CAIRO' project/Build.xml || true
-          sed -i -E '/<set[[:space:]]+name="LIME_CAIRO"/d' project/Build.xml
-          sed -i -E 's#<files[[:space:]]+id="native-toolkit-cairo"[^>]*/>##' project/Build.xml
-          : > project/src/bindings/cairo/CairoBindings.cpp
-          echo "--- despues"
-          grep -n -i 'cairo' project/Build.xml || true
-          wc -c project/src/bindings/cairo/CairoBindings.cpp
+
+      - name: Instalar paquetes del sistema
+        if: steps.state.outputs.done != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxinerama-dev libmbedtls-dev libpng-dev libuv1-dev libwayland-dev wayland-protocols libxkbcommon-dev libdecor-0-dev libdrm-dev libgbm-dev libxcursor-dev libxfixes-dev libxss-dev libxtst-dev libudev-dev libdbus-1-dev libegl1-mesa-dev libibus-1.0-dev libpipewire-0.3-dev libspa-0.2-dev
 
       - name: Configurar NDK
         if: steps.state.outputs.done != 'true'
@@ -99,6 +94,9 @@ jobs:
           TOOLCHAIN="$HOME/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml"
           sed -i 's#<cppflag value="-std=c++17" if="HXCPP_CPP17" />#<cppflag value="-std=c++20" />#' "$TOOLCHAIN"
           grep -n 'std=c++20' "$TOOLCHAIN"
+          LINUX_TOOLCHAIN="$HOME/haxelib/hxcpp/git/toolchain/linux-toolchain.xml"
+          sed -i 's#<cppflag value="-std=c++17" if="HXCPP_CPP17" */>#<cppflag value="-std=c++20" />#' "$LINUX_TOOLCHAIN"
+          grep -n 'std=c++20' "$LINUX_TOOLCHAIN"
 
       - name: Activar cache de hxcpp
         if: steps.state.outputs.done != 'true'
@@ -112,13 +110,14 @@ jobs:
           haxelib run lime config ANDROID_NDK_ROOT "${{ steps.ndk.outputs.ndk-path }}" -nocffi
           haxelib run lime config ANDROID_SETUP true -nocffi
 
-      - name: Compilar nativos de Android
+      - name: Compilar nativos de Linux y Android
         if: steps.state.outputs.done != 'true'
         timeout-minutes: 90
         shell: bash
         run: |
           cd "$RUNNER_TEMP/lime-build"
           pwd
+          haxelib run lime rebuild linux -64 -release -nocolor -nocffi -DHXCPP_NO_CPP11
           haxelib run lime rebuild android -release -nocolor -nocffi
 
       - name: Sustituir Lime del repositorio
@@ -126,6 +125,7 @@ jobs:
         shell: bash
         run: |
           test -d "$RUNNER_TEMP/lime-build/ndll/Android" || { echo "No se generaron los nativos de Android"; exit 1; }
+          test -f "$RUNNER_TEMP/lime-build/ndll/Linux64/lime.ndll" || { echo "No se genero lime.ndll de Linux"; exit 1; }
           rm -rf lime
           mkdir lime
           EXCLUDES=(--exclude='.git')
@@ -135,7 +135,9 @@ jobs:
           rsync -a "${EXCLUDES[@]}" "$RUNNER_TEMP/lime-src/" lime/
           mkdir -p lime/ndll
           cp -r "$RUNNER_TEMP/lime-build/ndll/Android" lime/ndll/Android
-          echo "$LIME_COMMIT" > lime/.bgfx-upgraded
+          mkdir -p lime/ndll/Linux64
+          cp -r "$RUNNER_TEMP/lime-build/ndll/Linux64/." lime/ndll/Linux64/
+          echo "$LIME_COMMIT" > lime/.bgfx-upgraded-2
           du -sh lime
           find lime/ndll -type f | head -50
 
@@ -163,6 +165,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A lime
-          git add -f lime/ndll lime/.bgfx-upgraded
+          git add -f lime/ndll lime/.bgfx-upgraded-2
           git commit -m "Upgrade Lime to FunkinCrew c5f07ea (BGFX) with Android natives"
           git push
