@@ -1,13 +1,10 @@
 package lime.utils;
 
-import haxe.io.Path;
-
 import lime.app.Event;
 import lime.app.Future;
 import lime.app.Promise;
 import lime.media.AudioBuffer;
 import lime.graphics.Image;
-import lime.net.HTTPRequest;
 import lime.text.Font;
 import lime.utils.AssetType;
 
@@ -25,11 +22,11 @@ class AssetLibrary
 	@:noCompletion private var cachedAudioBuffers = new Map<String, AudioBuffer>();
 	@:noCompletion private var cachedBytes = new Map<String, Bytes>();
 	@:noCompletion private var cachedFonts = new Map<String, Font>();
+	@:noCompletion private var loadingFonts = new Map<String, Future<Font>>();
 	@:noCompletion private var cachedImages = new Map<String, Image>();
 	@:noCompletion private var cachedText = new Map<String, String>();
 	@:noCompletion private var classTypes = new Map<String, Class<Dynamic>>();
 	@:noCompletion private var loaded:Bool;
-	@:noCompletion private var pathGroups = new Map<String, Array<String>>();
 	@:noCompletion private var paths = new Map<String, String>();
 	@:noCompletion private var preload = new Map<String, Bool>();
 	@:noCompletion private var promise:Promise<AssetLibrary>;
@@ -91,7 +88,7 @@ class AssetLibrary
 				{
 					var libraryClass = Type.resolveClass(manifest.libraryType);
 
-					if (libraryClass != null)
+					if (__isAssetLibrary(libraryClass))
 					{
 						library = Type.createInstance(libraryClass, manifest.libraryArgs);
 					}
@@ -130,7 +127,7 @@ class AssetLibrary
 		{
 			var libraryClass = Type.resolveClass(manifest.libraryType);
 
-			if (libraryClass != null)
+			if (__isAssetLibrary(libraryClass))
 			{
 				library = Type.createInstance(libraryClass, manifest.libraryArgs);
 			}
@@ -186,7 +183,9 @@ class AssetLibrary
 		else if (cachedText.exists(id))
 		{
 			var bytes = Bytes.ofString(cachedText.get(id));
+			#if (html5 && js)
 			cachedBytes.set(id, bytes);
+			#end
 			return bytes;
 		}
 		else if (classTypes.exists(id))
@@ -237,10 +236,6 @@ class AssetLibrary
 		{
 			return paths.get(id);
 		}
-		else if (pathGroups.exists(id))
-		{
-			return pathGroups.get(id)[0];
-		}
 		else
 		{
 			return null;
@@ -257,14 +252,12 @@ class AssetLibrary
 		{
 			var bytes = getBytes(id);
 
-			if (bytes == null)
+			if (bytes != null)
 			{
-				return null;
+				return bytes.toString();
 			}
-			else
-			{
-				return bytes.getString(0, bytes.length);
-			}
+
+			return null;
 		}
 	}
 
@@ -414,18 +407,20 @@ class AssetLibrary
 		}
 		else if (classTypes.exists(id))
 		{
-			return Future.withValue(AudioBuffer.fromBytes(cast(Type.createInstance(classTypes.get(id), []), Bytes)));
+			return AudioBuffer.loadFromBytes(cast(Type.createInstance(classTypes.get(id), []), Bytes));
+		}
+		else if (cachedBytes.exists(id))
+		{
+			return AudioBuffer.loadFromBytes(cachedBytes.get(id)).then(function(buffer)
+			{
+				cachedBytes.remove(id);
+				cachedAudioBuffers.set(id, buffer);
+				return Future.withValue(buffer);
+			});
 		}
 		else
 		{
-			if (pathGroups.exists(id))
-			{
-				return AudioBuffer.loadFromFiles(pathGroups.get(id));
-			}
-			else
-			{
-				return AudioBuffer.loadFromFile(paths.get(id));
-			}
+			return AudioBuffer.loadFromFile(getPath(id));
 		}
 	}
 
@@ -441,7 +436,14 @@ class AssetLibrary
 		}
 		else
 		{
-			return Bytes.loadFromFile(getPath(id));
+			var future = Bytes.loadFromFile(getPath(id));
+			#if (html5 && js)
+			future.onComplete(function(bytes)
+			{
+				cachedBytes.set(id, bytes);
+			});
+			#end
+			return future;
 		}
 	}
 
@@ -451,24 +453,42 @@ class AssetLibrary
 		{
 			return Future.withValue(cachedFonts.get(id));
 		}
-		else if (classTypes.exists(id))
+
+		if (loadingFonts.exists(id))
+		{
+			return loadingFonts.get(id);
+		}
+
+		var future:Future<Font>;
+
+		if (classTypes.exists(id))
 		{
 			var font:Font = Type.createInstance(classTypes.get(id), []);
 
 			#if (js && html5)
-			return font.__loadFromName(font.name);
+			future = font.__loadWebFont();
 			#else
-			return Future.withValue(font);
+			future = Future.withValue(font);
 			#end
 		}
 		else
 		{
-			#if (js && html5)
-			return Font.loadFromName(getPath(id));
-			#else
-			return Font.loadFromFile(getPath(id));
-			#end
+			future = Font.loadFromFile(getPath(id));
 		}
+
+		loadingFonts.set(id, future);
+
+		future.onComplete(function(_)
+		{
+			loadingFonts.remove(id);
+		});
+
+		future.onError(function(_)
+		{
+			loadingFonts.remove(id);
+		});
+
+		return future;
 	}
 
 	public static function loadFromBytes(bytes:Bytes, rootPath:String = null):Future<AssetLibrary>
@@ -522,7 +542,14 @@ class AssetLibrary
 		}
 		else
 		{
-			return Image.loadFromFile(getPath(id));
+			var future = Image.loadFromFile(getPath(id));
+			#if (html5 && js)
+			future.onComplete(function(image)
+			{
+				cachedImages.set(id, image);
+			});
+			#end
+			return future;
 		}
 	}
 
@@ -532,32 +559,110 @@ class AssetLibrary
 		{
 			return Future.withValue(cachedText.get(id));
 		}
-		else if (cachedBytes.exists(id) || classTypes.exists(id))
+		else if (cachedBytes.exists(id))
 		{
-			var bytes = getBytes(id);
-
-			if (bytes == null)
-			{
-				return cast Future.withValue(null);
-			}
-			else
-			{
-				var text = bytes.getString(0, bytes.length);
-				cachedText.set(id, text);
-				return Future.withValue(text);
-			}
+			var text = cachedBytes.get(id).toString();
+			#if (html5 && js)
+			cachedText.set(id, text);
+			#end
+			return Future.withValue(text);
+		}
+		else if (classTypes.exists(id))
+		{
+			var text = cast(Type.createInstance(classTypes.get(id), []), Bytes).toString();
+			#if (html5 && js)
+			cachedText.set(id, text);
+			#end
+			return Future.withValue(text);
 		}
 		else
 		{
-			var request = new HTTPRequest<String>();
-			return request.load(getPath(id));
+			return Bytes.loadFromFile(getPath(id)).then(function(bytes)
+			{
+				var text = bytes.toString();
+				#if (html5 && js)
+				cachedText.set(id, text);
+				#end
+				return Future.withValue(text);
+			});
+		}
+	}
+
+	public function unloadAsset(id:String, type:String = null):Void
+	{
+		if (id == null)
+			return;
+
+		var assetType:AssetType = type != null ? cast(type, AssetType) : null;
+
+		if (assetType == null || assetType == SOUND || assetType == MUSIC)
+		{
+			var audio = cachedAudioBuffers.get(id);
+			if (audio != null)
+			{
+				var audioKeys:Array<String> = [];
+				for (key in cachedAudioBuffers.keys())
+				{
+					if (cachedAudioBuffers.get(key) == audio)
+						audioKeys.push(key);
+				}
+
+				for (key in audioKeys)
+				{
+					cachedAudioBuffers.remove(key);
+				}
+
+				audio.dispose();
+			}
+		}
+
+		if (assetType == null || assetType == IMAGE)
+		{
+			var image = cachedImages.get(id);
+			if (image != null)
+			{
+				var imageKeys:Array<String> = [];
+				for (key in cachedImages.keys())
+				{
+					if (cachedImages.get(key) == image)
+						imageKeys.push(key);
+				}
+
+				for (key in imageKeys)
+				{
+					cachedImages.remove(key);
+				}
+			}
+		}
+
+		if (assetType == null || assetType == FONT)
+		{
+			cachedFonts.remove(id);
+			loadingFonts.remove(id);
+		}
+
+		if (assetType == null || assetType == BINARY)
+		{
+			cachedBytes.remove(id);
+		}
+
+		if (assetType == null || assetType == TEXT)
+		{
+			cachedText.remove(id);
 		}
 	}
 
 	public function unload():Void
 	{
+		for (audio in cachedAudioBuffers)
+		{
+			if (audio != null)
+				audio.dispose();
+		}
+
 		cachedBytes.clear();
 		cachedFonts.clear();
+		loadingFonts.clear();
 		cachedImages.clear();
 		cachedAudioBuffers.clear();
 		cachedText.clear();
@@ -678,18 +783,6 @@ class AssetLibrary
 				paths.set(id, __cacheBreak(__resolvePath(basePath + Reflect.field(asset, "path"))));
 			}
 
-			if (Reflect.hasField(asset, "pathGroup"))
-			{
-				pathGroup = Reflect.field(asset, "pathGroup");
-
-				for (i in 0...pathGroup.length)
-				{
-					pathGroup[i] = __cacheBreak(__resolvePath(basePath + pathGroup[i]));
-				}
-
-				pathGroups.set(id, pathGroup);
-			}
-
 			sizes.set(id, size);
 			types.set(id, asset.type);
 
@@ -716,6 +809,19 @@ class AssetLibrary
 				bytesTotal += sizes.get(id);
 			}
 		}
+	}
+
+	@:noCompletion private static function __isAssetLibrary(cls:Class<Dynamic>):Bool
+	{
+		while (cls != null)
+		{
+			if (cls == AssetLibrary)
+				return true;
+
+			cls = Type.getSuperClass(cls);
+		}
+
+		return false;
 	}
 
 	@:noCompletion private function __resolvePath(path:String):String
@@ -781,27 +887,6 @@ class AssetLibrary
 	@:noCompletion private function loadAudioBuffer_onComplete(id:String, audioBuffer:AudioBuffer):Void
 	{
 		cachedAudioBuffers.set(id, audioBuffer);
-
-		if (pathGroups.exists(id))
-		{
-			var pathGroup = pathGroups.get(id);
-
-			for (otherID in pathGroups.keys())
-			{
-				if (otherID == id)
-					continue;
-
-				for (path in pathGroup)
-				{
-					if (pathGroups.get(otherID).indexOf(path) > -1)
-					{
-						cachedAudioBuffers.set(otherID, audioBuffer);
-						break;
-					}
-				}
-			}
-		}
-
 		__assetLoaded(id);
 	}
 

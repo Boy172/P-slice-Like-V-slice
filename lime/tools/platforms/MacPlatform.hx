@@ -13,6 +13,7 @@ import lime.tools.HXProject;
 import lime.tools.Icon;
 import lime.tools.IconHelper;
 import lime.tools.PlatformTarget;
+import lime.tools.PlistHelper;
 import lime.tools.ProjectHelper;
 
 import sys.FileSystem;
@@ -246,30 +247,59 @@ class MacPlatform extends PlatformTarget
 
 		ProjectHelper.recursiveSmartCopyTemplate(project, "haxe", targetDirectory + "/haxe", context);
 		ProjectHelper.recursiveSmartCopyTemplate(project, "cpp/hxml", targetDirectory + "/haxe", context);
+		ProjectHelper.recursiveSmartCopyTemplate(project, "mac/template", targetDirectory + "/bin", context, true, false);
 
-		System.copyFileTemplate(project.templatePaths, "mac/Info.plist", targetDirectory + "/bin/" + project.app.file + ".app/Contents/Info.plist", context);
+		if ((project.adaptiveIcon != null && project.adaptiveIcon.iconComposerFile) && System.hostPlatform == MAC)
+		{
+			var bundleIconName = new Path(project.adaptiveIcon.path).file;
+
+			System.runProcess("", "xcrun", [
+				"actool",
+				project.adaptiveIcon.path,
+				"--compile",
+				contentDirectory,
+				"--app-icon",
+				bundleIconName,
+				"--include-all-app-icons",
+				"--output-partial-info-plist",
+				"/dev/null",
+				"--minimum-deployment-target",
+				"11.0",
+				"--platform",
+				"macosx",
+				"--target-device",
+				"mac",
+			], false, false);
+
+			context.APP_BUNDLE_ICON_NAME = bundleIconName;
+		}
+		else
+		{
+			var icons = project.icons;
+
+			if (icons.length == 0)
+			{
+				icons = [new Icon(System.findTemplate(project.templatePaths, "default/icon.svg"))];
+			}
+
+			IconHelper.createMacIcon(icons, Path.combine(contentDirectory, "icon.icns"));
+
+			context.APP_BUNDLE_ICON_NAME = "icon";
+		}
+
+		var infoPlist = applicationDirectory + "/Contents/Info.plist";
+
+		System.copyFileTemplate(project.templatePaths, "mac/Info.plist", infoPlist, context);
+
+		PlistHelper.mergePlists(project.workingDirectory, applicationDirectory + "/Contents", infoPlist);
+
 		System.copyFileTemplate(project.templatePaths, "mac/Entitlements.plist",
 			targetDirectory
 			+ "/bin/"
 			+ project.app.file
 			+ ".app/Contents/Entitlements.plist", context);
 
-		var icons = project.icons;
-
-		if (icons.length == 0)
-		{
-			icons = [new Icon(System.findTemplate(project.templatePaths, "default/icon.svg"))];
-		}
-
-		IconHelper.createMacIcon(icons, Path.combine(contentDirectory, "icon.icns"));
-
 		copyProjectAssets(targetDirectory, contentDirectory);
-
-		if (project.adaptiveIcon != null && project.adaptiveIcon.iconComposerFile)
-		{
-			context.MACOS_ADAPTIVE_ICON = project.adaptiveIcon.path;
-			ProjectHelper.recursiveSmartCopyDirectory(project, project.adaptiveIcon.path, Path.combine(contentDirectory, "icon.icon"), context);
-		}
 	}
 
 	public override function install():Void {}

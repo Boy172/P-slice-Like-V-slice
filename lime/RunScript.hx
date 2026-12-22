@@ -1,11 +1,13 @@
 package;
 
 import hxp.Haxelib;
+import hxp.HostArchitecture;
 import hxp.Log;
 import hxp.Path;
 import hxp.System;
 
 import sys.FileSystem;
+import sys.io.File;
 
 class RunScript
 {
@@ -13,6 +15,93 @@ class RunScript
 	{
 		System.runCommand(limeDirectory, "haxe", ["run.hxml"]);
 		System.runCommand(toolsDirectory, "haxe", ["tools.hxml"]);
+	}
+
+	private static function rebuildAlias(limeDirectory:String, aliasDirectory:String, args:Array<String>):Void
+	{
+		// Defaults to the host architecture; -32, -64, -arm64 or -armv7 cross-builds like `lime rebuild <platform>`.
+		var architecture:HostArchitecture = System.hostArchitecture;
+
+		if (args.indexOf("-32") > -1)
+		{
+			architecture = X86;
+		}
+		else if (args.indexOf("-64") > -1)
+		{
+			architecture = X64;
+		}
+		else if (args.indexOf("-arm64") > -1)
+		{
+			architecture = ARM64;
+		}
+		else if (args.indexOf("-armv7") > -1)
+		{
+			architecture = ARMV7;
+		}
+
+		var aliasTargetDirectory:String = Path.combine(limeDirectory, "templates/bin/alias/");
+
+		System.makeDirectory(aliasTargetDirectory);
+
+		function rebuildAliasExecutable(directoryName:String, architectureDefine:String, ?executableExtension:String):Void
+		{
+			var aliasTargetOutputDirectory:String = Path.combine(aliasTargetDirectory, directoryName);
+
+			System.makeDirectory(aliasTargetOutputDirectory);
+
+			var aliasTargetOutputFile:String = Path.combine(aliasTargetOutputDirectory, haxe.io.Path.withExtension('lime', executableExtension));
+
+			// Always clean rebuild it!
+			System.removeDirectory(Path.combine(aliasDirectory, 'obj'));
+
+			// -Dno-compilation so its doesnt print the command itself, stupid haxe
+			System.runCommand(aliasDirectory, "haxe", ["alias.hxml", "-D", architectureDefine, '-D', 'no-compilation']);
+
+			// We need to run this manually now!
+			System.runCommand(Path.combine(aliasDirectory, 'obj'), 'haxelib', ['run', 'hxcpp', 'Build.xml', '-options', 'Options.txt']);
+
+			var aliasOutput:String = Path.combine(aliasDirectory, haxe.io.Path.withExtension("obj/Alias", executableExtension));
+
+			if (FileSystem.exists(aliasOutput))
+			{
+				System.copyFile(Path.combine(aliasDirectory, haxe.io.Path.withExtension("obj/Alias", executableExtension)), aliasTargetOutputFile);
+			}
+		}
+
+		switch (System.hostPlatform)
+		{
+			case WINDOWS:
+				if (architecture == X64)
+				{
+					rebuildAliasExecutable('Windows64', 'HXCPP_M64', 'exe');
+				}
+				else if (architecture == X86)
+				{
+					rebuildAliasExecutable('Windows', 'HXCPP_M32', 'exe');
+				}
+			case MAC:
+				if (architecture == X64)
+				{
+					rebuildAliasExecutable('Mac64', 'HXCPP_M64');
+				}
+				else if (architecture == ARM64)
+				{
+					rebuildAliasExecutable('MacArm64', 'HXCPP_ARM64');
+				}
+			case LINUX:
+				if (architecture == ARMV7)
+				{
+					rebuildAliasExecutable('LinuxArm', 'HXCPP_ARMV7');
+				}
+				else if (architecture == ARM64)
+				{
+					rebuildAliasExecutable('LinuxArm64', 'HXCPP_ARM64');
+				}
+				else if (architecture == X64)
+				{
+					rebuildAliasExecutable('Linux64', 'HXCPP_M64');
+				}
+		}
 	}
 
 	public static function runCommand(path:String, command:String, args:Array<String>, throwErrors:Bool = true):Int
@@ -77,7 +166,7 @@ class RunScript
 			toolsDirectory = Path.combine(limeDirectory, "tools");
 		}
 
-		if (args.length > 2 && args[0] == "rebuild" && args[1] == "tools")
+		if (args.length > 2 && args[0] == "rebuild" && (args[1] == "tools" || args[1] == "alias"))
 		{
 			final cacheDirectory:String = Sys.getCwd();
 
@@ -112,7 +201,14 @@ class RunScript
 				}
 			}
 
-			rebuildTools(limeDirectory, toolsDirectory);
+			if (args[1] == "alias")
+			{
+				rebuildAlias(limeDirectory, Path.combine(toolsDirectory, 'alias'), args);
+			}
+			else
+			{
+				rebuildTools(limeDirectory, toolsDirectory);
+			}
 
 			if (args.indexOf("-openfl") > -1)
 			{

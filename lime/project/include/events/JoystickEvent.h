@@ -1,21 +1,19 @@
 #pragma once
 
-#include <hx/CFFIPrime.h>
-#include <system/ValuePointer.h>
+#include <system/CFFI.h>
 
 namespace lime
 {
 
 	enum JoystickEventType
 	{
-
-		JOYSTICK_AXIS_MOVE = 0,
-		JOYSTICK_HAT_MOVE = 1,
-		JOYSTICK_BUTTON_DOWN = 3,
-		JOYSTICK_BUTTON_UP = 4,
-		JOYSTICK_CONNECT = 5,
-		JOYSTICK_DISCONNECT = 6
-
+		JOYSTICK_AXIS_MOVE,
+		JOYSTICK_HAT_MOVE,
+		JOYSTICK_BUTTON_DOWN,
+		JOYSTICK_BUTTON_UP,
+		JOYSTICK_CONNECT,
+		JOYSTICK_DISCONNECT,
+		JOYSTICK_SENSOR_UPDATE
 	};
 
 	struct JoystickEvent
@@ -26,9 +24,15 @@ namespace lime
 		int eventValue;
 		double x;
 		double y;
+		double timestamp;
+		int sensor;
+		double sensorX;
+		double sensorY;
+		double sensorZ;
+		double sensorTimestamp;
 
-		static ValuePointer *callback;
-		static ValuePointer *eventObject;
+		static AutoGCRoot *callback;
+		static AutoGCRoot *eventObject;
 
 		JoystickEvent();
 

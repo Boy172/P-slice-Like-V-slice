@@ -1,11 +1,11 @@
 #include <events/GamepadEvent.h>
-#include <hx/CFFIPrime.h>
+#include <system/CFFI.h>
 
 namespace lime
 {
 
-	ValuePointer *GamepadEvent::callback = 0;
-	ValuePointer *GamepadEvent::eventObject = 0;
+	AutoGCRoot *GamepadEvent::callback = 0;
+	AutoGCRoot *GamepadEvent::eventObject = 0;
 
 	GamepadEvent::GamepadEvent()
 	{
@@ -15,13 +15,18 @@ namespace lime
 		id = 0;
 		type = GAMEPAD_AXIS_MOVE;
 		timestamp = 0.0;
+		sensor = 0;
+		sensorX = 0.0;
+		sensorY = 0.0;
+		sensorZ = 0.0;
+		sensorTimestamp = 0.0;
 	}
 
 	void GamepadEvent::Dispatch(GamepadEvent *event)
 	{
 		if (GamepadEvent::callback)
 		{
-			value object = (value)GamepadEvent::eventObject->Get();
+			value object = GamepadEvent::eventObject->get();
 
 			alloc_field(object, val_id("axis"), alloc_int(event->axis));
 			alloc_field(object, val_id("button"), alloc_int(event->button));
@@ -29,8 +34,13 @@ namespace lime
 			alloc_field(object, val_id("type"), alloc_int(event->type));
 			alloc_field(object, val_id("axisValue"), alloc_float(event->axisValue));
 			alloc_field(object, val_id("timestamp"), alloc_float(event->timestamp));
+			alloc_field(object, val_id("sensor"), alloc_int(event->sensor));
+			alloc_field(object, val_id("sensorX"), alloc_float(event->sensorX));
+			alloc_field(object, val_id("sensorY"), alloc_float(event->sensorY));
+			alloc_field(object, val_id("sensorZ"), alloc_float(event->sensorZ));
+			alloc_field(object, val_id("sensorTimestamp"), alloc_float(event->sensorTimestamp));
 
-			GamepadEvent::callback->Call();
+			val_call0(GamepadEvent::callback->get());
 		}
 	}
 

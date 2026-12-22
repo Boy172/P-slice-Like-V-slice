@@ -21,7 +21,7 @@ jobs:
     permissions: write-all
     steps:
       - name: Checkout
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
 
@@ -48,6 +48,24 @@ jobs:
           name: Linux64-NDLL
           path: ndll/Linux64
 
+      - name: Download LinuxArm64-NDLL artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: LinuxArm64-NDLL
+          path: ndll/LinuxArm64
+
+      - name: Download Linux64-Alias artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: Linux64-Alias
+          path: templates/bin/alias/Linux64
+
+      - name: Download LinuxArm64-Alias artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: LinuxArm64-Alias
+          path: templates/bin/alias/LinuxArm64
+
       - name: Download Mac64-NDLL artifact
         uses: actions/download-artifact@v8
         with:
@@ -60,17 +78,41 @@ jobs:
           name: MacArm64-NDLL
           path: ndll/MacArm64
 
+      - name: Download Mac64-Alias artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: Mac64-Alias
+          path: templates/bin/alias/Mac64
+
+      - name: Download MacArm64-Alias artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: MacArm64-Alias
+          path: templates/bin/alias/MacArm64
+
       - name: Download Windows64-NDLL artifact
         uses: actions/download-artifact@v8
         with:
           name: Windows64-NDLL
           path: ndll/Windows64
-
+            
       - name: Download Windows-NDLL artifact
         uses: actions/download-artifact@v8
         with:
           name: Windows-NDLL
           path: ndll/Windows
+
+      - name: Download Windows64-Alias artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: Windows64-Alias
+          path: templates/bin/alias/Windows64
+
+      - name: Download Windows-Alias artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: Windows-Alias
+          path: templates/bin/alias/Windows
 
       - name: ZIP Repo
         run: |
@@ -78,7 +120,7 @@ jobs:
           zip -rv ../release.zip . -x ".git/*" ".git/**"
 
       - name: Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: "${{ github.ref_name }}/${{ env.SHORT_SHA }}"
           tag_name: "${{ github.ref_name }}${{'-'}}${{ env.SHORT_SHA }}"

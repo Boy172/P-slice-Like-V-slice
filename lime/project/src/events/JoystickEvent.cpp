@@ -1,11 +1,11 @@
 #include <events/JoystickEvent.h>
-#include <hx/CFFIPrime.h>
+#include <system/CFFI.h>
 
 namespace lime
 {
 
-	ValuePointer *JoystickEvent::callback = 0;
-	ValuePointer *JoystickEvent::eventObject = 0;
+	AutoGCRoot *JoystickEvent::callback = 0;
+	AutoGCRoot *JoystickEvent::eventObject = 0;
 
 	JoystickEvent::JoystickEvent()
 	{
@@ -15,13 +15,19 @@ namespace lime
 		x = 0;
 		y = 0;
 		type = JOYSTICK_AXIS_MOVE;
+		timestamp = 0.0;
+		sensor = 0;
+		sensorX = 0.0;
+		sensorY = 0.0;
+		sensorZ = 0.0;
+		sensorTimestamp = 0.0;
 	}
 
 	void JoystickEvent::Dispatch(JoystickEvent *event)
 	{
 		if (JoystickEvent::callback)
 		{
-			value object = (value)JoystickEvent::eventObject->Get();
+			value object = JoystickEvent::eventObject->get();
 
 			alloc_field(object, val_id("id"), alloc_int(event->id));
 			alloc_field(object, val_id("index"), alloc_int(event->index));
@@ -29,8 +35,14 @@ namespace lime
 			alloc_field(object, val_id("eventValue"), alloc_int(event->eventValue));
 			alloc_field(object, val_id("x"), alloc_float(event->x));
 			alloc_field(object, val_id("y"), alloc_float(event->y));
+			alloc_field(object, val_id("timestamp"), alloc_float(event->timestamp));
+			alloc_field(object, val_id("sensor"), alloc_int(event->sensor));
+			alloc_field(object, val_id("sensorX"), alloc_float(event->sensorX));
+			alloc_field(object, val_id("sensorY"), alloc_float(event->sensorY));
+			alloc_field(object, val_id("sensorZ"), alloc_float(event->sensorZ));
+			alloc_field(object, val_id("sensorTimestamp"), alloc_float(event->sensorTimestamp));
 
-			JoystickEvent::callback->Call();
+			val_call0(JoystickEvent::callback->get());
 		}
 	}
 

@@ -6,10 +6,14 @@ import haxe.io.BytesInput;
 import haxe.io.BytesOutput;
 
 import lime._internal.backend.native.NativeCFFI;
-import lime._internal.format.Base64;
+
+import haxe.crypto.Base64;
+
 import lime._internal.format.BMP;
+import lime._internal.format.GIF;
 import lime._internal.format.JPEG;
 import lime._internal.format.PNG;
+import lime._internal.format.WEBP;
 import lime._internal.graphics.ImageCanvasUtil;
 import lime._internal.graphics.ImageDataUtil;
 import lime.app.Application;
@@ -21,7 +25,6 @@ import lime.math.ColorMatrix;
 import lime.math.Rectangle;
 import lime.math.RGBA;
 import lime.math.Vector2;
-import lime.net.HTTPRequest;
 import lime.system.CFFI;
 import lime.system.Endian;
 import lime.system.System;
@@ -29,15 +32,13 @@ import lime.utils.ArrayBuffer;
 import lime.utils.BytePointer;
 import lime.utils.Log;
 import lime.utils.UInt8Array;
-#if (js && html5)
-#if !display
-import lime._internal.backend.html5.HTML5HTTPRequest;
-#end
 
-import js.Browser;
+#if (js && html5)
+import js.html.Blob;
 import js.html.CanvasElement;
 import js.html.Image as JSImage;
 import js.html.ImageElement;
+import js.html.URL;
 
 import lime._internal.backend.html5.HTML5Thread;
 #end
@@ -57,11 +58,14 @@ import lime._internal.backend.html5.HTML5Thread;
 @:access(lime.math.ColorMatrix)
 @:access(lime.math.Rectangle)
 @:access(lime.math.Vector2)
-#if (js && html5 && !display)
-@:access(lime._internal.backend.html5.HTML5HTTPRequest)
-#end
 class Image
 {
+	#if (js && html5)
+	private static var __activeImageLoads = 0;
+	private static var __imageLoadQueue = new List<ImageLoadItem>();
+	private static inline var __imageLoadLimit = 17;
+	#end
+
 	/**
 		The `ImageBuffer` store that backs the `Image`
 	**/
@@ -161,22 +165,6 @@ class Image
 		implementations
 	**/
 	public var y:Float;
-
-	#if commonjs
-	private static function __init__()
-	{
-		var p = untyped Image.prototype;
-		untyped Object.defineProperties(p, {
-			"data": {get: p.get_data, set: p.set_data},
-			"format": {get: p.get_format, set: p.set_format},
-			"powerOfTwo": {get: p.get_powerOfTwo, set: p.set_powerOfTwo},
-			"premultiplied": {get: p.get_premultiplied, set: p.set_premultiplied},
-			"rect": {get: p.get_rect},
-			"src": {get: p.get_src, set: p.set_src},
-			"transparent": {get: p.get_transparent, set: p.set_transparent}
-		});
-	}
-	#end
 
 	/**
 		Creates a new `Image` instance.
@@ -470,6 +458,12 @@ class Image
 			case ImageFileFormat.BMP:
 				return BMP.encode(this);
 
+			case ImageFileFormat.GIF:
+				return GIF.encode(this);
+
+			case ImageFileFormat.WEBP:
+				return WEBP.encode(this, quality);
+
 			default:
 		}
 
@@ -606,7 +600,7 @@ class Image
 
 		`Image.loadFromFile` works asynchronously, and should
 		behave consistently on all platforms.
-		@param	path	The source file path or URL of an encoded image file
+		@param	path	The source file path
 		@return	A new `Image` instance
 	**/
 	public static function fromFile(path:String):Image
@@ -760,6 +754,207 @@ class Image
 		}
 	}
 
+	#if (js && html5)
+	private static function __loadImageFromURI(uri:String):Future<Image>
+	{
+		if (uri == null)
+			return Future.withValue(null);
+
+		return __enqueueImage({uri: uri, blob: null, promise: null});
+	}
+
+	private static function __loadImageFromBytes(bytes:Bytes, type:String):Future<Image>
+	{
+		if (bytes == null)
+			return Future.withValue(null);
+
+		var blob = new Blob([bytes.getData()], {type: type});
+		return __enqueueImage({uri: null, blob: blob, promise: null});
+	}
+
+	private static function __enqueueImage(item:ImageLoadItem):Future<Image>
+	{
+		var promise = new Promise<Image>();
+		item.promise = promise;
+
+		if (__activeImageLoads < __imageLoadLimit)
+		{
+			__activeImageLoads++;
+			__loadImage(item);
+		}
+		else
+		{
+			__imageLoadQueue.add(item);
+		}
+
+		return promise.future;
+	}
+
+	private static function __processImageQueue():Void
+	{
+		if (__activeImageLoads < __imageLoadLimit && __imageLoadQueue.length > 0)
+		{
+			__activeImageLoads++;
+			__loadImage(__imageLoadQueue.pop());
+		}
+	}
+
+	private static function __loadImage(item:ImageLoadItem):Void
+	{
+		var finished = false;
+
+		var finish = function():Void
+		{
+			if (finished)
+				return;
+
+			finished = true;
+			__activeImageLoads--;
+			__processImageQueue();
+		};
+
+		var fail = function(error:Dynamic):Void
+		{
+			finish();
+			item.promise.error(error);
+		};
+
+		var complete = function(image:Image):Void
+		{
+			finish();
+			item.promise.complete(image);
+		};
+
+		try
+		{
+			var isWorker:Bool = untyped js.Syntax.code("typeof window === 'undefined'");
+
+			if (isWorker)
+			{
+				__loadImageInWorker(item, complete, fail);
+			}
+			else
+			{
+				__loadImageInWindow(item, complete, fail);
+			}
+		}
+		catch (error:Dynamic)
+		{
+			fail(error);
+		}
+	}
+
+	private static function __loadImageInWindow(item:ImageLoadItem, complete:Image->Void, fail:Dynamic->Void):Void
+	{
+		var image:JSImage = untyped js.Syntax.code("new window.Image()");
+		var uri = item.uri;
+		var objectURL:String = null;
+
+		if (item.blob != null)
+		{
+			objectURL = URL.createObjectURL(item.blob);
+			uri = objectURL;
+		}
+
+		var revokeObjectURL = function():Void
+		{
+			if (objectURL != null)
+			{
+				URL.revokeObjectURL(objectURL);
+				objectURL = null;
+			}
+		};
+
+		image.crossOrigin = "Anonymous";
+
+		image.addEventListener("load", function(_)
+		{
+			revokeObjectURL();
+
+			var buffer = new ImageBuffer(null, image.width, image.height);
+			buffer.__srcImage = cast image;
+			complete(new Image(buffer));
+		}, false);
+
+		image.addEventListener("progress", function(event:Dynamic)
+		{
+			if (event.lengthComputable)
+				item.promise.progress(event.loaded, event.total);
+		}, false);
+
+		image.addEventListener("error", function(event)
+		{
+			revokeObjectURL();
+			fail(event);
+		}, false);
+
+		image.src = uri;
+	}
+
+	private static function __loadImageInWorker(item:ImageLoadItem, complete:Image->Void, fail:Dynamic->Void):Void
+	{
+		var hasCreateImageBitmap:Bool = untyped js.Syntax.code("typeof globalThis.createImageBitmap === 'function'");
+		var hasOffscreenCanvas:Bool = untyped js.Syntax.code("typeof globalThis.OffscreenCanvas !== 'undefined'");
+
+		if (!hasCreateImageBitmap || !hasOffscreenCanvas)
+		{
+			fail("Worker image decoding is not supported by this browser.");
+			return;
+		}
+
+		var load:Dynamic;
+
+		if (item.blob != null)
+		{
+			load = untyped js.Syntax.code("globalThis.createImageBitmap({0})", item.blob);
+		}
+		else
+		{
+			var fetchData:Dynamic = untyped js.Syntax.code("typeof globalThis.fetch === 'function' ? globalThis.fetch : null");
+
+			if (fetchData == null)
+			{
+				fail("Worker image loading requires fetch support.");
+				return;
+			}
+
+			load = fetchData(item.uri).then(function(response:Dynamic)
+			{
+				if (!response.ok)
+					throw "Unable to load image: " + response.status;
+
+				return response.blob();
+			}).then(function(blob:Blob)
+			{
+				return untyped js.Syntax.code("globalThis.createImageBitmap({0})", blob);
+			});
+		}
+
+		load.then(function(bitmap:Dynamic):Image
+		{
+			var image:Image;
+
+			try
+			{
+				var canvas:Dynamic = untyped js.Syntax.code("new globalThis.OffscreenCanvas({0}, {1})", bitmap.width, bitmap.height);
+				var context:Dynamic = canvas.getContext("2d");
+				context.drawImage(bitmap, 0, 0);
+				var imageData:Dynamic = context.getImageData(0, 0, bitmap.width, bitmap.height);
+				var data = new UInt8Array(null, null, null, imageData.data);
+				image = new Image(new ImageBuffer(data, bitmap.width, bitmap.height));
+			}
+			catch (error:Dynamic)
+			{
+				bitmap.close();
+				throw error;
+			}
+
+			bitmap.close();
+			return image;
+		}).then(complete, fail);
+	}
+	#end
+
 	/**
 		Creates a new `Image` instance from a Base64-encoded `String`, asynchronously
 		@param	base64	A Base64-encoded string representing encoded image data
@@ -772,16 +967,9 @@ class Image
 			return Future.withValue(null);
 
 		#if (js && html5 && !display)
-		return HTML5HTTPRequest.loadImage("data:" + type + ";base64," + base64);
+		return __loadImageFromURI("data:" + type + ";base64," + base64);
 		#else
-		if (base64 != null)
-		{
-			return loadFromBytes(Base64.decode(base64));
-		}
-		else
-		{
-			return cast Future.withError("");
-		}
+		return Future.ofWork(function():Image return fromBytes(Base64.decode(base64)));
 		#end
 	}
 
@@ -795,7 +983,7 @@ class Image
 		if (bytes == null)
 			return Future.withValue(null);
 
-		#if (js && html5)
+		#if (js && html5 && !display)
 		var type = "";
 
 		if (__isPNG(bytes))
@@ -819,19 +1007,16 @@ class Image
 			// throw "Image tried to read PNG/JPG Bytes, but found an invalid header.";
 			return Future.withValue(null);
 		}
-		#if !display
-		return HTML5HTTPRequest.loadImageFromBytes(bytes, type);
+
+		return __loadImageFromBytes(bytes, type);
 		#else
-		return loadFromBase64(Base64.encode(bytes), type);
-		#end
-		#else
-		return new Future(fromBytes.bind(bytes), true);
+		return Future.ofWork(fromBytes.bind(bytes));
 		#end
 	}
 
 	/**
-		Creates a new `Image` instance from a file path or URL, loaded asynchronously
-		@param	path	A file path or URL containing an encoded image
+		Creates a new `Image` instance from a file path, loaded asynchronously
+		@param	path	A file path.
 		@return	A `Future` to return a new `Image` instance
 	**/
 	public static function loadFromFile(path:String):Future<Image>
@@ -840,20 +1025,9 @@ class Image
 			return Future.withValue(null);
 
 		#if (js && html5 && !display)
-		return HTML5HTTPRequest.loadImage(path);
+		return __loadImageFromURI(path);
 		#else
-		var request = new HTTPRequest<Image>();
-		return request.load(path).then(function(image)
-		{
-			if (image != null)
-			{
-				return Future.withValue(image);
-			}
-			else
-			{
-				return cast Future.withError("");
-			}
-		});
+		return Future.ofWork(fromFile.bind(path));
 		#end
 	}
 
@@ -1163,6 +1337,9 @@ class Image
 	@:noCompletion private function __fromBytes(bytes:Bytes, onload:Image->Void = null):Bool
 	{
 		#if (js && html5)
+		if (bytes == null || bytes.length == 0)
+			return false;
+
 		var type = "";
 
 		if (__isPNG(bytes))
@@ -1177,13 +1354,29 @@ class Image
 		{
 			type = "image/gif";
 		}
+		else if (__isWebP(bytes))
+		{
+			type = "image/webp";
+		}
 		else
 		{
 			// throw "Image tried to read PNG/JPG Bytes, but found an invalid header.";
 			return false;
 		}
 
-		__fromBase64(Base64.encode(bytes), type, onload);
+		__loadImageFromBytes(bytes, type).onComplete(function(loadedImage)
+		{
+			buffer = loadedImage.buffer;
+
+			offsetX = 0;
+			offsetY = 0;
+			width = buffer.width;
+			height = buffer.height;
+
+			if (onload != null)
+				onload(this);
+		});
+
 		return true;
 		#elseif (lime_cffi && !macro)
 		if (bytes == null || bytes.length == 0)
@@ -1191,9 +1384,9 @@ class Image
 			return false;
 		}
 
-		var imageBuffer:ImageBuffer = NativeCFFI.lime_image_load_bytes(bytes, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
+		var imageBuffer:ImageBuffer = new ImageBuffer(new UInt8Array(Bytes.alloc(0)));
 
-		if (imageBuffer != null)
+		if (NativeCFFI.lime_image_load_bytes(bytes, imageBuffer))
 		{
 			__fromImageBuffer(imageBuffer);
 
@@ -1217,10 +1410,7 @@ class Image
 		var image:JSImage = untyped js.Syntax.code('new window.Image ()');
 
 		#if !display
-		if (!HTML5HTTPRequest.__isSameOrigin(path))
-		{
-			image.crossOrigin = "Anonymous";
-		}
+		image.crossOrigin = "Anonymous";
 		#end
 
 		image.onload = function(_)
@@ -1253,9 +1443,9 @@ class Image
 
 		return true;
 		#elseif (lime_cffi && !macro)
-		var buffer:ImageBuffer = NativeCFFI.lime_image_load_file(path, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
+		var buffer:ImageBuffer = new ImageBuffer(new UInt8Array(Bytes.alloc(0)));
 
-		if (buffer != null)
+		if (NativeCFFI.lime_image_load_file(path, buffer))
 		{
 			__fromImageBuffer(buffer);
 
@@ -1492,3 +1682,12 @@ class Image
 		return buffer.transparent = value;
 	}
 }
+
+#if (js && html5)
+@:dox(hide) private typedef ImageLoadItem =
+{
+	var uri:String;
+	var blob:Blob;
+	var promise:Promise<Image>;
+}
+#end

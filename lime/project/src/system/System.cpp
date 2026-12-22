@@ -23,26 +23,6 @@
 namespace lime
 {
 
-	void System::GCEnterBlocking()
-	{
-		gc_enter_blocking();
-	}
-
-	void System::GCExitBlocking()
-	{
-		gc_exit_blocking();
-	}
-
-	void System::GCTryEnterBlocking()
-	{
-		gc_try_blocking();
-	}
-
-	void System::GCTryExitBlocking()
-	{
-		gc_try_unblocking();
-	}
-
 #ifdef HX_WINDOWS
 	char *GetWMIValue(BSTR query, BSTR field)
 	{
@@ -183,37 +163,38 @@ namespace lime
 	{
 		char *result = nullptr;
 
-		System::GCEnterBlocking();
-
 		switch (type)
 		{
-			case APPLICATION: {
+			case APPLICATION:
+			{
 				result = SDL_strdup(SDL_GetBasePath());
 				break;
 			}
 
-			case APPLICATION_STORAGE: {
+			case APPLICATION_STORAGE:
+			{
 				result = SDL_GetPrefPath(company, title);
 				break;
 			}
 
-			case DESKTOP: {
+			case DESKTOP:
+			{
 				result = SDL_strdup(SDL_GetUserFolder(SDL_FOLDER_DESKTOP));
 				break;
 			}
 
-			case DOCUMENTS: {
+			case DOCUMENTS:
+			{
 				result = SDL_strdup(SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS));
 				break;
 			}
 
-			case USER: {
+			case USER:
+			{
 				result = SDL_strdup(SDL_GetUserFolder(SDL_FOLDER_HOME));
 				break;
 			}
 		}
-
-		System::GCExitBlocking();
 
 		return result;
 	}
@@ -298,7 +279,7 @@ namespace lime
 		mode.refreshRate = displayMode->refresh_rate;
 		mode.width = displayMode->w;
 
-		alloc_field(display, val_id("currentMode"), (value)mode.Value());
+		alloc_field(display, val_id("currentMode"), mode.Value());
 
 		int numDisplayModes;
 		SDL_DisplayMode **displayModes = SDL_GetFullscreenDisplayModes(id, &numDisplayModes);
@@ -331,7 +312,7 @@ namespace lime
 			mode.refreshRate = sdlDisplayMode->refresh_rate;
 			mode.width = sdlDisplayMode->w;
 
-			val_array_set_i(supportedModes, i, (value)mode.Value());
+			val_array_set_i(supportedModes, i, mode.Value());
 		}
 
 		alloc_field(display, val_id("supportedModes"), supportedModes);
@@ -387,9 +368,24 @@ namespace lime
 		return SDL_GetTicksNS();
 	}
 
-	SystemTheme System::GetTheme()
+	int System::GetTheme()
 	{
-		return (SystemTheme)SDL_GetSystemTheme();
+		return SDL_GetSystemTheme();
+	}
+
+	value System::GetPowerInfo()
+	{
+		int percent = 0;
+
+		SDL_PowerState state = SDL_GetPowerInfo(NULL, &percent);
+
+		value powerInfo = alloc_empty_object();
+
+		alloc_field(powerInfo, val_id("percent"), alloc_int(percent));
+
+		alloc_field(powerInfo, val_id("state"), alloc_int(state));
+
+		return powerInfo;
 	}
 
 	void System::OpenFile(const char *path)

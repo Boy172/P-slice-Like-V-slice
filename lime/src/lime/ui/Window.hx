@@ -8,6 +8,7 @@ import lime.graphics.RenderContextAttributes;
 import lime.math.Rectangle;
 import lime.system.Display;
 import lime.system.DisplayMode;
+import lime.utils.DroppedFile;
 
 #if (js && html5)
 import js.html.Element;
@@ -54,7 +55,7 @@ class Window
 	public var onActivate(default, null) = new Event<Void->Void>();
 	public var onClose(default, null) = new Event<Void->Void>();
 	public var onDeactivate(default, null) = new Event<Void->Void>();
-	public var onDropFile(default, null) = new Event<String->String->Float->Float->Void>();
+	public var onDropFile(default, null) = new Event<DroppedFile->String->Float->Float->Void>();
 	public var onDropText(default, null) = new Event<String->String->Float->Float->Void>();
 	public var onDropBegin(default, null) = new Event<Void->Void>();
 	public var onDropComplete(default, null) = new Event<Float->Float->Void>();
@@ -128,6 +129,11 @@ class Window
 	**/
 	public var onResize(default, null) = new Event<Int->Int->Void>();
 
+	/**
+		Fired when the window display scale is changed.
+	**/
+	public var onDisplayScaleChange(default, null) = new Event<Float->Float->Void>();
+
 	public var onRestore(default, null) = new Event<Void->Void>();
 	public var onShow(default, null) = new Event<Void->Void>();
 	public var onTextEdit(default, null) = new Event<String->Int->Int->Void>();
@@ -137,6 +143,7 @@ class Window
 	public var parameters:Dynamic;
 	public var resizable(get, set):Bool;
 	public var scale(get, null):Float;
+	public var displayScale(get, null):Float;
 	#if (!lime_doc_gen || openfl)
 	public var stage(default, null):Stage;
 	#end
@@ -163,6 +170,7 @@ class Window
 	@:noCompletion private var __minimized:Bool;
 	@:noCompletion private var __resizable:Bool;
 	@:noCompletion private var __scale:Float;
+	@:noCompletion private var __displayScale:Float;
 	@:noCompletion private var __title:String;
 	@:noCompletion private var __alwaysOnTop:Bool;
 	@:noCompletion private var __width:Int;
@@ -172,38 +180,6 @@ class Window
 	@:noCompletion private var __minHeight:Int = 0;
 	@:noCompletion private var __maxWidth:Int = 0x7FFFFFFF;
 	@:noCompletion private var __maxHeight:Int = 0x7FFFFFFF;
-
-	#if commonjs
-	private static function __init__()
-	{
-		var p = untyped Window.prototype;
-		untyped Object.defineProperties(p, {
-			"borderless": {get: p.get_borderless, set: p.set_borderless},
-			"cursor": {get: p.get_cursor, set: p.set_cursor},
-			"display": {get: p.get_display},
-			"displayMode": {get: p.get_displayMode, set: p.set_displayMode},
-			"frameRate": {get: p.get_frameRate, set: p.set_frameRate},
-			"fullscreen": {get: p.get_fullscreen, set: p.set_fullscreen},
-			"height": {get: p.get_height, set: p.set_height},
-			"maxHeight": {get: p.get_maxHeight, set: p.set_maxHeight},
-			"maximized": {get: p.get_maximized, set: p.set_maximized},
-			"maxWidth": {get: p.get_maxWidth, set: p.set_maxWidth},
-			"minHeight": {get: p.get_minHeight, set: p.set_minHeight},
-			"minimized": {get: p.get_minimized, set: p.set_minimized},
-			"minWidth": {get: p.get_minWidth, set: p.set_minWidth},
-			"mouseLock": {get: p.get_mouseLock, set: p.set_mouseLock},
-			"resizable": {get: p.get_resizable, set: p.set_resizable},
-			"scale": {get: p.get_scale},
-			"textInputEnabled": {get: p.get_textInputEnabled, set: p.set_textInputEnabled},
-			"title": {get: p.get_title, set: p.set_title},
-			"visible": {get: p.get_visible, set: p.set_visible},
-			"alwaysOnTop": {get: p.get_alwaysOnTop, set: p.set_alwaysOnTop},
-			"width": {get: p.get_width, set: p.set_width},
-			"x": {get: p.get_x, set: p.set_y},
-			"y": {get: p.get_x, set: p.set_y}
-		});
-	}
-	#end
 
 	@:noCompletion private function new(application:Application, attributes:WindowAttributes)
 	{
@@ -217,6 +193,7 @@ class Window
 		__height = 0;
 		__fullscreen = false;
 		__scale = 1;
+		__displayScale = 1;
 		__x = 0;
 		__y = 0;
 		__title = Reflect.hasField(__attributes, "title") ? __attributes.title : "";
@@ -266,6 +243,11 @@ class Window
 	public function readPixels(rect:Rectangle = null):Image
 	{
 		return __backend.readPixels(rect);
+	}
+
+	public function readPixelsAsync(callback:Image->Void, rect:Rectangle = null):Void
+	{
+		__backend.readPixelsAsync(rect, callback);
 	}
 
 	public function resize(width:Int, height:Int):Void
@@ -516,6 +498,11 @@ class Window
 	@:noCompletion private inline function get_scale():Float
 	{
 		return __scale;
+	}
+
+	@:noCompletion private inline function get_displayScale():Float
+	{
+		return __displayScale;
 	}
 
 	@:noCompletion private inline function get_textInputEnabled():Bool

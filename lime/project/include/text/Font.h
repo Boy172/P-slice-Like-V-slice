@@ -1,11 +1,21 @@
 #pragma once
 
+#include <ft2build.h>
 #include <graphics/ImageBuffer.h>
-#include <hx/CFFIPrime.h>
+#include <system/CFFI.h>
 #include <system/System.h>
-#include <utils/Resource.h>
+#include <utils/Bytes.h>
+#include <utils/File.h>
 
-#ifdef HX_WINDOWS
+#include FT_FREETYPE_H
+#include FT_BITMAP_H
+#include FT_SFNT_NAMES_H
+#include FT_TRUETYPE_IDS_H
+#include FT_TRUETYPE_TABLES_H
+#include FT_GLYPH_H
+#include FT_OUTLINE_H
+
+#ifdef GetGlyphIndices
 #undef GetGlyphIndices
 #endif
 
@@ -38,7 +48,7 @@ namespace lime
 		static void InitializeLibrary();
 		static void ShutdownLibrary();
 
-		Font(Resource *resource, int faceIndex = 0);
+		Font(File *file, int faceIndex = 0);
 		~Font();
 
 		int GetAscender();
@@ -59,11 +69,12 @@ namespace lime
 		int RenderGlyphs(int *indices, int numIndices, Bytes *bytes, int flags);
 		void SetSize(size_t size);
 
-		void *face;
-		void *faceMemory;
+		FT_Face face;
 
 	  private:
-		static void *library;
+		static FT_Library sharedLibrary;
+		FT_Library library;
+		bool ownedLibrary;
 	};
 
 } // namespace lime

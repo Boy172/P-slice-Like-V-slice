@@ -1,301 +1,472 @@
 package lime._internal.backend.html5;
 
-import lime.media.AudioManager;
-import lime.math.Vector4;
+import lime.media.AudioFilter;
+import lime.media.AudioBuffer;
 import lime.media.AudioSource;
+import lime.media.howlerjs.Howl;
+import lime.media.howlerjs.Howler;
 
 @:access(lime.media.AudioBuffer)
 class HTML5AudioSource
 {
-	private var completed:Bool;
-	private var gain:Float;
-	private var id:Int;
-	private var length:Float;
-	private var loops:Int;
-	private var parent:AudioSource;
-	private var playing:Bool;
-	private var position:Vector4;
+	private var handle:Int = -1;
+	private var playPending:Bool = false;
+	private var time:Float = 0;
+	private var gain:Float = 1;
+	private var pitch:Float = 1;
+	private var pan:Float = 0;
+	private var looped:Bool = false;
 
-	public function new(parent:AudioSource)
+	private var parent:AudioSource;
+
+	public function new(parent:AudioSource):Void
 	{
 		this.parent = parent;
-
-		id = -1;
-		gain = 1;
-		position = new Vector4();
 	}
 
-	public function dispose():Void {}
+	public function dispose():Void
+	{
+		playPending = false;
+
+		final owner:Howl = findHowlForHandle(handle);
+		final current:Howl = parent.buffer != null ? parent.buffer.__srcHowl : null;
+		final howl:Howl = owner != null ? owner : current;
+
+		if (howl != null && handle >= 0)
+		{
+			howl.off("playerror", howl_onError, handle);
+			howl.off("loaderror", howl_onError, handle);
+			howl.off("end", howl_onEnd, handle);
+
+			if (hasSound(howl, handle))
+			{
+				howl.loop(false, handle);
+				howl.stop(handle);
+			}
+		}
+
+		handle = -1;
+		time = 0;
+		gain = 1;
+		pitch = 1;
+		pan = 0;
+		looped = false;
+	}
 
 	public function init():Void
 	{
-		#if lime_howlerjs
-		// Initialize the panner with default values
-		parent.buffer.src.pannerAttr({
-			coneInnerAngle: 360,
-			coneOuterAngle: 360,
-			coneOuterGain: 0,
-			distanceModel: "inverse",
-			maxDistance: 10000,
-			refDistance: 1,
-			rolloffFactor: 1,
-			panningModel: "equalpower" // Default to equalpower for better performance
-		});
-		#end
+		// There isnt anything to initialize.
 	}
 
 	public function play():Void
 	{
-		#if lime_howlerjs
-		if (playing || parent.buffer == null || parent.buffer.__srcHowl == null)
+		final buffer:AudioBuffer = parent.buffer;
+
+		if (buffer == null || buffer.__srcHowl == null)
 		{
 			return;
 		}
 
-		playing = true;
+		final howl:Howl = buffer.__srcHowl;
 
-		var time = getCurrentTime();
-
-		completed = false;
-
-		var cacheVolume = untyped parent.buffer.__srcHowl._volume;
-		untyped parent.buffer.__srcHowl._volume = parent.gain;
-
-		if (parent.buffer.__srcHowlerDefaultSprite != null)
+		if (playPending)
 		{
-			id = parent.buffer.__srcHowl.play(parent.buffer.__srcHowlerDefaultSprite);
-		}
-		else
-		{
-			id = parent.buffer.__srcHowl.play();
+			if (howl.state() == "loading")
+			{
+				return;
+			}
+
+			playPending = false;
 		}
 
-		untyped parent.buffer.__srcHowl._volume = cacheVolume;
-		// setGain (parent.gain);
+		if (handle >= 0)
+		{
+			final owner:Howl = findHowlForHandle(handle);
 
-		setPosition(parent.position);
+			if (owner == howl && hasSound(howl, handle))
+			{
+				if (howl.state() == "loaded" && !howl.playing(handle))
+				{
+					howl.play(handle);
+				}
 
-		parent.buffer.__srcHowl.on("end", howl_onEnd, id);
+				return;
+			}
 
-		setCurrentTime(time);
-		#end
+			final oldHowl:Howl = owner != null ? owner : howl;
+			oldHowl.off("playerror", howl_onError, handle);
+			oldHowl.off("end", howl_onEnd, handle);
+			oldHowl.off("loaderror", howl_onError, handle);
+
+			if (owner != null)
+			{
+				owner.loop(false, handle);
+				owner.stop(handle);
+			}
+
+			handle = -1;
+			time = 0;
+		}
+
+		if (howl.state() != "loaded")
+		{
+			waitForLoad(howl);
+
+			return;
+		}
+
+		startPlayback(howl);
 	}
 
 	public function pause():Void
 	{
-		#if lime_howlerjs
-		playing = false;
+		playPending = false;
 
-		if (parent.buffer != null && parent.buffer.__srcHowl != null)
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
 		{
-			parent.buffer.__srcHowl.pause(id);
+			time = getCurrentTime();
+
+			howl.pause(handle);
 		}
-		#end
 	}
 
 	public function stop():Void
 	{
-		#if lime_howlerjs
-		playing = false;
+		playPending = false;
 
-		if (parent.buffer != null && parent.buffer.__srcHowl != null)
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
 		{
-			parent.buffer.__srcHowl.stop(id);
-			parent.buffer.__srcHowl.off("end", howl_onEnd, id);
+			howl.stop(handle);
+
+			// Keep this sound out of Howler's inactive pool so its ID stays stable.
+			howl.seek(0, handle);
 		}
-		#end
+
+		time = 0;
+	}
+
+	public function addFilter(filter:AudioFilter):Bool
+	{
+		// TODO: Implement audio filters on HTML5
+		return false;
+	}
+
+	public function removeFilter(filter:AudioFilter):Void
+	{
+		// TODO: Implement audio filters on HTML5
+	}
+
+	private function waitForLoad(howl:Howl):Void
+	{
+		if (playPending)
+		{
+			return;
+		}
+
+		playPending = true;
+
+		howl.once("load", function()
+		{
+			if (!playPending)
+			{
+				return;
+			}
+
+			playPending = false;
+
+			if (parent.buffer != null && parent.buffer.__srcHowl == howl && howl.state() == "loaded")
+			{
+				startPlayback(howl);
+			}
+			else if (parent.buffer != null && parent.buffer.__srcHowl != null)
+			{
+				play();
+			}
+		});
+
+		howl.once("loaderror", function(id:Dynamic, message:Dynamic)
+		{
+			if (!playPending)
+			{
+				return;
+			}
+
+			playPending = false;
+
+			if (parent.buffer != null && parent.buffer.__srcHowl != howl)
+			{
+				play();
+			}
+		});
+
+		if (howl.state() == "unloaded")
+		{
+			final howls:Dynamic = untyped Howler._howls;
+
+			if (howls != null && howls.indexOf(howl) == -1)
+			{
+				howls.push(howl);
+			}
+
+			howl.load();
+		}
+	}
+
+	private function startPlayback(howl:Howl):Void
+	{
+		if (parent.buffer == null || parent.buffer.__srcHowl != howl || howl.state() != "loaded" || handle >= 0)
+		{
+			return;
+		}
+
+		// Use an explicit sprite so Howler won't resume another paused source sharing this buffer.
+		final newHandle:Dynamic = parent.buffer.__srcHowlerDefaultSprite != null ? howl.play(parent.buffer.__srcHowlerDefaultSprite) : howl.play("__default");
+
+		if (newHandle == null || newHandle < 0 || !hasSound(howl, newHandle))
+		{
+			return;
+		}
+
+		handle = cast newHandle;
+
+		howl.on("end", howl_onEnd, handle);
+		howl.on("playerror", howl_onError, handle);
+		howl.on("loaderror", howl_onError, handle);
+
+		if (time > 0)
+		{
+			howl.seek(time / 1000.0, handle);
+		}
+
+		howl.volume(gain, handle);
+		howl.rate(pitch, handle);
+		howl.stereo(pan, handle);
+		howl.loop(looped, handle);
+	}
+
+	private function hasSound(howl:Howl, id:Int):Bool
+	{
+		return id >= 0 && howl.hasSound(id);
+	}
+
+	private function findHowlForHandle(id:Int):Howl
+	{
+		if (id < 0)
+		{
+			return null;
+		}
+
+		final current:Howl = parent.buffer != null ? parent.buffer.__srcHowl : null;
+
+		if (current != null && hasSound(current, id))
+		{
+			return current;
+		}
+
+		// just in case
+		final howls:Array<Dynamic> = untyped Howler._howls;
+
+		if (howls != null)
+		{
+			for (entry in howls)
+			{
+				final candidate:Howl = cast entry;
+
+				if (candidate != null && hasSound(candidate, id))
+				{
+					return candidate;
+				}
+			}
+		}
+
+		return null;
 	}
 
 	// Event Handlers
-	private function howl_onEnd()
+	private function howl_onEnd(id:Int):Void
 	{
-		#if lime_howlerjs
-		playing = false;
-
-		if (loops > 0)
+		if (handle != id)
 		{
-			loops--;
-			stop();
-			// currentTime = 0;
-			play();
 			return;
 		}
-		else if (parent.buffer != null && parent.buffer.__srcHowl != null)
+
+		time = 0;
+
+		final howl:Howl = findHowlForHandle(id);
+
+		if (howl != null && howl.loop(id))
 		{
-			parent.buffer.__srcHowl.stop(id);
-			parent.buffer.__srcHowl.off("end", howl_onEnd, id);
+			return;
 		}
 
-		completed = true;
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, id))
+		{
+			// Reserve the ended ID for a synchronous replay from onComplete.
+			howl.seek(0, id);
+		}
+
 		parent.onComplete.dispatch();
-		#end
+	}
+
+	private function howl_onError(id:Int, err:Dynamic):Void
+	{
+		if (handle == id)
+		{
+			time = getCurrentTime();
+		}
 	}
 
 	// Get & Set Methods
-	public function getCurrentTime():Float
+	public function getLength():Float
 	{
-		if (id == -1)
+		final howl:Howl = parent.buffer != null ? parent.buffer.__srcHowl : null;
+
+		if (howl == null || howl.state() != "loaded")
 		{
 			return 0;
 		}
 
-		#if lime_howlerjs
-		if (completed)
+		if (hasSound(howl, handle))
 		{
-			return getLength();
+			return howl.duration(handle) * 1000.0;
 		}
-		else if (parent.buffer != null && parent.buffer.__srcHowl != null)
-		{
-			var time = (parent.buffer.__srcHowl.seek(id) * 1000.0) - parent.offset;
-			if (time < 0)
-				return 0;
-			return time;
-		}
-		#end
 
-		return 0;
+		if (parent.buffer.__srcHowlerDefaultSprite != null)
+		{
+			return howl.spriteDuration(parent.buffer.__srcHowlerDefaultSprite) * 1000.0;
+		}
+
+		return howl.duration() * 1000.0;
+	}
+
+	public function getCurrentTime():Float
+	{
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
+		{
+			final seek:Float = cast howl.seek(handle) * 1000.0;
+
+			if (seek == seek)
+			{
+				time = Math.max(0, seek);
+			}
+		}
+
+		return time;
 	}
 
 	public function setCurrentTime(value:Float):Float
 	{
-		#if lime_howlerjs
-		if (parent.buffer != null && parent.buffer.__srcHowl != null)
+		if (value != value || value < 0)
 		{
-			// if (playing) buffer.__srcHowl.play (id);
-			var pos = (value + parent.offset) / 1000.0;
-			if (pos < 0)
-				pos = 0;
-			parent.buffer.__srcHowl.seek(pos, id);
+			value = 0;
 		}
-		#end
 
-		return value;
+		time = value;
+
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
+		{
+			howl.seek(value / 1000.0, handle);
+		}
+
+		return time;
 	}
 
 	public function getGain():Float
 	{
-		return gain;
+		final howl:Howl = findHowlForHandle(handle);
+
+		return howl != null && howl.state() == "loaded" && hasSound(howl, handle) ? howl.volume(handle) : gain;
 	}
 
 	public function setGain(value:Float):Float
 	{
-		#if lime_howlerjs
-		// set howler volume only if we have an active id.
-		// Passing -1 might create issues in future play()'s.
+		gain = value;
 
-		if (parent.buffer != null && parent.buffer.__srcHowl != null && id != -1)
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
 		{
-			parent.buffer.__srcHowl.volume(value, id);
-		}
-		#end
-
-		return gain = value;
-	}
-
-	public function getLength():Float
-	{
-		if (length != 0)
-		{
-			return length;
+			howl.volume(value, handle);
 		}
 
-		#if lime_howlerjs
-		if (parent.buffer != null && parent.buffer.__srcHowl != null)
-		{
-			var howl = parent.buffer.__srcHowl;
-
-			if (parent.buffer.__srcHowlerDefaultSprite != null)
-			{
-				var sprite = untyped howl._sprite[parent.buffer.__srcHowlerDefaultSprite];
-
-				if (sprite != null)
-				{
-					return sprite[1];
-				}
-			}
-
-			return howl.duration() * 1000;
-		}
-		#end
-
-		return 0;
-	}
-
-	public function setLength(value:Float):Float
-	{
-		return length = value;
-	}
-
-	public function getLoops():Int
-	{
-		return loops;
-	}
-
-	public function setLoops(value:Int):Int
-	{
-		return loops = value;
+		return gain;
 	}
 
 	public function getPitch():Float
 	{
-		#if lime_howlerjs
-		return parent.buffer.__srcHowl.rate();
-		#else
-		return 1;
-		#end
+		final howl:Howl = findHowlForHandle(handle);
+
+		return howl != null && howl.state() == "loaded" && hasSound(howl, handle) ? howl.rate(handle) : pitch;
 	}
 
 	public function setPitch(value:Float):Float
 	{
-		#if lime_howlerjs
-		parent.buffer.__srcHowl.rate(value);
-		#end
+		pitch = value;
 
-		return getPitch();
-	}
+		final howl:Howl = findHowlForHandle(handle);
 
-	public function getPosition():Vector4
-	{
-		#if lime_howlerjs
-		// This should work, but it returns null (But checking the inside of the howl, the _pos is actually null... so ¯\_(ツ)_/¯)
-		/*
-			var arr = parent.buffer.__srcHowl.pos())
-			position.x = arr[0];
-			position.y = arr[1];
-			position.z = arr[2];
-		 */
-		#end
-
-		return position;
-	}
-
-	public function setPosition(value:Vector4):Vector4
-	{
-		position.x = value.x;
-		position.y = value.y;
-		position.z = value.z;
-		position.w = value.w;
-
-		#if lime_howlerjs
-		if (parent.buffer != null && parent.buffer.__srcHowl != null && parent.buffer.__srcHowl.pos != null)
-			parent.buffer.__srcHowl.pos(position.x, position.y, position.z, id);
-		// There are more settings to the position of the sound on the "pannerAttr()" function of howler. Maybe somebody who understands sound should look into it?
-		#end
-
-		return position;
-	}
-
-	public function getLatency():Float
-	{
-		var ctx = AudioManager.context.web;
-		if (ctx != null)
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
 		{
-			var baseLatency:Float = untyped ctx.baseLatency != null ? untyped ctx.baseLatency : 0;
-			var outputLatency:Float = untyped ctx.outputLatency != null ? untyped ctx.outputLatency : 0;
-
-			return (baseLatency + outputLatency) * 1000;
+			howl.rate(value, handle);
 		}
 
-		return 0;
+		return pitch;
+	}
+
+	public function getPan():Float
+	{
+		final howl:Howl = findHowlForHandle(handle);
+
+		return howl != null && howl.state() == "loaded" && hasSound(howl, handle) ? cast howl.stereo(null, handle) : pan;
+	}
+
+	public function setPan(value:Float):Float
+	{
+		pan = value;
+
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
+		{
+			howl.stereo(value, handle);
+		}
+
+		return pan;
+	}
+
+	public function getLoop():Bool
+	{
+		final howl:Howl = findHowlForHandle(handle);
+
+		return howl != null && howl.state() == "loaded" && hasSound(howl, handle) ? howl.loop(handle) : looped;
+	}
+
+	public function setLoop(value:Bool):Bool
+	{
+		looped = value;
+
+		final howl:Howl = findHowlForHandle(handle);
+
+		if (howl != null && howl.state() == "loaded" && hasSound(howl, handle))
+		{
+			howl.loop(value, handle);
+		}
+
+		return looped;
+	}
+
+	public function getPlaying():Bool
+	{
+		final howl:Howl = findHowlForHandle(handle);
+
+		return howl != null && howl.state() == "loaded" && hasSound(howl, handle) && howl.playing(handle);
 	}
 }

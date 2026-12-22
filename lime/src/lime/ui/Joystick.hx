@@ -1,8 +1,11 @@
 package lime.ui;
 
+import haxe.Int64;
+
 import lime._internal.backend.native.NativeCFFI;
 import lime.app.Event;
-import lime.system.CFFI;
+import lime.system.PowerInfo;
+import lime.system.SensorType;
 
 @:access(lime._internal.backend.native.NativeCFFI)
 class Joystick
@@ -11,17 +14,19 @@ class Joystick
 	public static var onConnect = new Event<Joystick->Void>();
 
 	public var connected(default, null):Bool;
-	public var guid(get, never):String;
 	public var id(default, null):Int;
+	public var guid(get, never):String;
 	public var name(get, never):String;
+	public var type(get, never):JoystickType;
 	public var numAxes(get, never):Int;
 	public var numButtons(get, never):Int;
 	public var numHats(get, never):Int;
 	public var onAxisMove = new Event<Int->Float->Void>();
+	public var onHatMove = new Event<Int->JoystickHatPosition->Void>();
 	public var onButtonDown = new Event<Int->Void>();
 	public var onButtonUp = new Event<Int->Void>();
 	public var onDisconnect = new Event<Void->Void>();
-	public var onHatMove = new Event<Int->JoystickHatPosition->Void>();
+	public var onSensorUpdate = new Event<SensorType->Float->Float->Float->Int64->Void>();
 
 	public function new(id:Int)
 	{
@@ -29,17 +34,128 @@ class Joystick
 		connected = true;
 	}
 
-	public function rumble(lowFrequencyRumble:Float, highFrequencyRumble:Float, duration:Int):Void
+	public function getPowerInfo():PowerInfo
 	{
 		#if (lime_cffi && !macro)
-		NativeCFFI.lime_joystick_rumble(this.id, lowFrequencyRumble, highFrequencyRumble, duration);
+		var result:Dynamic = NativeCFFI.lime_joystick_get_power_info(this.id);
+
+		if (result != null)
+		{
+			var powerInfo:PowerInfo = new PowerInfo();
+			powerInfo.percent = result.percent;
+			powerInfo.state = result.state;
+			return powerInfo;
+		}
+		#end
+
+		return null;
+	}
+
+	public function hasRumble():Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_has_rumble(this.id);
+		#else
+		return false;
 		#end
 	}
 
-	public function setLED(red:Int, green:Int, blue:Int):Void
+	public function rumble(lowFrequencyRumble:Float, highFrequencyRumble:Float, duration:Int):Bool
 	{
 		#if (lime_cffi && !macro)
-		NativeCFFI.lime_joystick_set_led(this.id, red, green, blue);
+		return NativeCFFI.lime_joystick_rumble(this.id, lowFrequencyRumble, highFrequencyRumble, duration);
+		#else
+		return false;
+		#end
+	}
+
+	public function hasRumbleTriggers():Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_has_rumble_triggers(this.id);
+		#else
+		return false;
+		#end
+	}
+
+	public function rumbleTriggers(lowFrequencyRumble:Float, highFrequencyRumble:Float, duration:Int):Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_rumble_triggers(this.id, lowFrequencyRumble, highFrequencyRumble, duration);
+		#else
+		return false;
+		#end
+	}
+
+	public function hasRGBLED():Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_has_rgb_led(this.id);
+		#else
+		return false;
+		#end
+	}
+
+	public function hasMonoLED():Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_has_mono_led(this.id);
+		#else
+		return false;
+		#end
+	}
+
+	public function setLED(red:Int, green:Int, blue:Int):Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_set_led(this.id, red, green, blue);
+		#else
+		return false;
+		#end
+	}
+
+	public function hasSensor(type:SensorType):Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_has_sensor(this.id, type);
+		#else
+		return false;
+		#end
+	}
+
+	public function setSensorEnabled(type:SensorType, enabled:Bool):Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_set_sensor_enabled(this.id, type, enabled);
+		#else
+		return false;
+		#end
+	}
+
+	public function isSensorEnabled(type:SensorType):Bool
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_is_sensor_enabled(this.id, type);
+		#else
+		return false;
+		#end
+	}
+
+	public function getSensorDataRate(type:SensorType):Float
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_get_sensor_data_rate(this.id, type);
+		#else
+		return 0;
+		#end
+	}
+
+	public function getSensorData(type:SensorType):Array<Float>
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_get_sensor_data(this.id, type);
+		#else
+		return null;
 		#end
 	}
 
@@ -104,6 +220,15 @@ class Joystick
 		return devices[this.id].id;
 		#else
 		return null;
+		#end
+	}
+
+	@:noCompletion private inline function get_type():JoystickType
+	{
+		#if (lime_cffi && !macro)
+		return NativeCFFI.lime_joystick_get_device_type(this.id);
+		#else
+		return UNKNOWN;
 		#end
 	}
 

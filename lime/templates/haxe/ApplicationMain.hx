@@ -1,10 +1,17 @@
 package;
 
 import ::APP_MAIN::;
+#if (lime_cffi && !macro)
+import lime._internal.backend.native.NativeCFFI;
+import haxe.Resource;
+#end
 
 @:dox(hide)
 @:access(lime.app.Application)
 @:access(lime.system.System)
+#if (lime_cffi && !macro)
+@:access(lime._internal.backend.native.NativeCFFI)
+#end
 #if (static_link || ios)
 @:cppFileCode("\nextern \"C\" int lime_register_prims ();\n::foreach ndlls::::if (registerStatics)::extern \"C\" int ::nameSafe::_register_prims ();::end::::end::")
 #end
@@ -26,9 +33,17 @@ class ApplicationMain
 
 	public static function create(config:Dynamic):Void
 	{
+		#if (lime_cffi && !macro)
+		NativeCFFI.lime_haxe_resource_init(Resource.listNames, Resource.getBytes);
+		#end
+
 		::if (WIN_ORIENTATION != "auto")::
 		lime.system.System.setHint("ORIENTATIONS", ::if (WIN_ORIENTATION == "portrait")::"Portrait PortraitUpsideDown"::else::"LandscapeLeft LandscapeRight"::end::);
 		::end::
+
+		#if lime_bgfx_verbose_logging
+		lime.system.System.setHint("LIME_BGFX_VERBOSE_LOGGING", "1");
+		#end
 
 		final appMeta:Map<String, String> = [];
 
@@ -95,8 +110,26 @@ class ApplicationMain
 			}
 		}
 
-		app.createWindow(attributes);
+		#if lime_bgfx
+mikolka.funkin.utils.RendererUtil.applyRenderer();
+#end
+app.createWindow(attributes);
 		::end::
+
+		#if lime_bgfx
+    final rendererType = lime.graphics.bgfx.BGFX.getRendererType();
+    if (rendererType != OPENGL && rendererType != OPENGLES)
+    {
+      final rendererName = lime.graphics.bgfx.BGFX.getRendererName(rendererType);
+      final path = haxe.io.Path.join([
+        lime.system.System.applicationStorageDirectory,
+        'bgfx-cache',
+        rendererName
+      ]);
+      sys.FileSystem.createDirectory(path);
+      lime.system.System.setHint('LIME_BGFX_CACHE_PATH', path);
+    }
+		#end
 
 		#if !disable_preloader_assets
 		ManifestResources.init(config);

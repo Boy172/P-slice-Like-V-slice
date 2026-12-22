@@ -4,10 +4,13 @@ import haxe.io.Bytes;
 
 import lime._internal.backend.native.NativeCFFI;
 import lime.app.Application;
+import lime.graphics.bgfx.BGFX;
+import lime.graphics.bgfx.BGFXScreenShot;
 import lime.graphics.opengl.GL;
 import lime.graphics.Image;
 import lime.graphics.ImageBuffer;
 import lime.graphics.OpenGLRenderContext;
+import lime.graphics.PixelFormat;
 import lime.graphics.RenderContext;
 import lime.math.Rectangle;
 import lime.math.Vector2;
@@ -22,6 +25,7 @@ import lime.utils.UInt8Array;
 
 @:access(lime._internal.backend.native.NativeCFFI)
 @:access(lime._internal.backend.native.NativeOpenGLRenderContext)
+@:access(lime._internal.backend.native.NativeBGFXRenderContext)
 @:access(lime.app.Application)
 @:access(lime.graphics.opengl.GL)
 @:access(lime.graphics.OpenGLRenderContext)
@@ -38,6 +42,8 @@ class NativeWindow
 	private var frameRate:Float;
 	private var mouseLock:Bool;
 	private var parent:Window;
+
+	private static var nextReadPixelsID:Int = 0;
 
 	public function new(parent:Window)
 	{
@@ -91,13 +97,17 @@ class NativeWindow
 		if (Reflect.hasField(attributes, "resizable") && attributes.resizable)
 			flags |= cast WindowFlags.WINDOW_FLAG_RESIZABLE;
 
-		if (contextAttributes.antialiasing >= 4)
+		if (contextAttributes.antialiasing >= 8)
 		{
-			flags |= cast WindowFlags.WINDOW_FLAG_HW_AA_HIRES;
+			flags |= cast WindowFlags.WINDOW_FLAG_ANTIALIASING_8X;
+		}
+		else if (contextAttributes.antialiasing >= 4)
+		{
+			flags |= cast WindowFlags.WINDOW_FLAG_ANTIALIASING_4X;
 		}
 		else if (contextAttributes.antialiasing >= 2)
 		{
-			flags |= cast WindowFlags.WINDOW_FLAG_HW_AA;
+			flags |= cast WindowFlags.WINDOW_FLAG_ANTIALIASING_2X;
 		}
 
 		if (contextAttributes.colorDepth == 32)
@@ -128,10 +138,12 @@ class NativeWindow
 		}
 
 		parent.__scale = NativeCFFI.lime_window_get_scale(handle);
+		parent.__displayScale = NativeCFFI.lime_window_get_display_scale(handle);
 
 		var context = new RenderContext();
 		context.window = parent;
 
+		#if (lime_opengl || lime_opengles)
 		var gl = new NativeOpenGLRenderContext();
 
 		#if lime_opengl
@@ -153,6 +165,18 @@ class NativeWindow
 		{
 			GL.context = gl;
 		}
+		#elseif lime_bgfx
+		var bgfx = new NativeBGFXRenderContext();
+
+		context.bgfx = bgfx;
+		context.type = bgfx.type;
+		context.version = Std.string(bgfx.version);
+
+		if (BGFX.context == null)
+		{
+			BGFX.context = bgfx;
+		}
+		#end
 
 		contextAttributes.type = context.type;
 		context.attributes = contextAttributes;
@@ -176,7 +200,7 @@ class NativeWindow
 			#if (!macro && lime_cffi)
 			if (buttons == null || buttons.length <= 0)
 			{
-				buttons = ["Ok"];
+				buttons = ["OK"];
 			}
 			return NativeCFFI.lime_window_alert(handle, type, message, title, buttons);
 			#end
@@ -399,13 +423,15 @@ class NativeWindow
 
 			default:
 				#if (!macro && lime_cffi)
-				imageBuffer = NativeCFFI.lime_window_read_pixels(handle, rect, new ImageBuffer(new UInt8Array(Bytes.alloc(0))));
-				#end
+				imageBuffer = new ImageBuffer(new UInt8Array(Bytes.alloc(0)));
+
+				NativeCFFI.lime_window_read_pixels(handle, rect, imageBuffer);
 
 				if (imageBuffer != null)
 				{
 					imageBuffer.format = RGBA32;
 				}
+				#end
 		}
 
 		if (imageBuffer != null)
@@ -414,6 +440,67 @@ class NativeWindow
 		}
 
 		return null;
+	}
+
+	public function readPixelsAsync(rect:Rectangle, callback:Image->Void):Void
+	{
+		switch (parent.context.type)
+		{
+			case BGFX:
+				#if (!macro && lime_cffi && lime_bgfx)
+				parent.context.bgfx.requestScreenShot(null, 'lime-read-pixels-${nextReadPixelsID++}', function(screenShot:BGFXScreenShot):Void
+				{
+					function processScreenshot():Image
+					{
+						final format:Null<PixelFormat> = switch (screenShot.format)
+						{
+							case RGBA8: RGBA32;
+							case BGRA8: BGRA32;
+							default: null;
+						}
+
+						if (format == null)
+							return null;
+
+						final width = screenShot.width;
+						final height = screenShot.height;
+						final stride = width * 4;
+						var data:UInt8Array;
+
+						if (screenShot.pitch == stride && !screenShot.yflip)
+						{
+							data = UInt8Array.fromBytes(screenShot.data);
+						}
+						else
+						{
+							data = new UInt8Array(stride * height);
+
+							for (y in 0...height)
+								data.buffer.blit(y * stride, screenShot.data, (screenShot.yflip ? height - 1 - y : y) * screenShot.pitch, stride);
+						}
+
+						var image = new Image(new ImageBuffer(data, width, height, 32, format));
+						if (format != RGBA32)
+							image.format = RGBA32;
+
+						if (rect != null)
+						{
+							var cropped = new Image(null, 0, 0, Std.int(rect.width), Std.int(rect.height));
+							cropped.copyPixels(image, rect, new Vector2());
+							image = cropped;
+						}
+
+						return image;
+					}
+					callback(processScreenshot());
+				});
+				#else
+				callback(null);
+				#end
+
+			default:
+				callback(readPixels(rect));
+		}
 	}
 
 	public function render():Void
@@ -509,12 +596,10 @@ class NativeWindow
 		if (handle != null)
 		{
 			#if (!macro && lime_cffi)
-			var data:Dynamic = NativeCFFI.lime_window_set_display_mode(handle, value);
-			displayMode.width = data.width;
-			displayMode.height = data.height;
-			displayMode.pixelFormat = data.pixelFormat;
-			displayMode.refreshRate = data.refreshRate;
+			NativeCFFI.lime_window_set_display_mode(handle, value);
 			#end
+
+			displayMode = value;
 		}
 
 		return displayMode;
@@ -723,16 +808,17 @@ private enum abstract WindowFlags(Int)
 	var WINDOW_FLAG_BORDERLESS = 0x00000004;
 	var WINDOW_FLAG_RESIZABLE = 0x00000008;
 	var WINDOW_FLAG_VSYNC = 0x00000010;
-	var WINDOW_FLAG_HW_AA = 0x00000020;
-	var WINDOW_FLAG_HW_AA_HIRES = 0x00000060;
-	var WINDOW_FLAG_ALLOW_SHADERS = 0x00000080;
-	var WINDOW_FLAG_REQUIRE_SHADERS = 0x00000100;
-	var WINDOW_FLAG_DEPTH_BUFFER = 0x00000200;
-	var WINDOW_FLAG_STENCIL_BUFFER = 0x00000400;
-	var WINDOW_FLAG_ALLOW_HIGHDPI = 0x00000800;
-	var WINDOW_FLAG_HIDDEN = 0x00001000;
-	var WINDOW_FLAG_MINIMIZED = 0x00002000;
-	var WINDOW_FLAG_MAXIMIZED = 0x00004000;
-	var WINDOW_FLAG_ALWAYS_ON_TOP = 0x00008000;
-	var WINDOW_FLAG_COLOR_DEPTH_32_BIT = 0x00010000;
+	var WINDOW_FLAG_ANTIALIASING_2X = 0x00000020;
+	var WINDOW_FLAG_ANTIALIASING_4X = 0x00000040;
+	var WINDOW_FLAG_ANTIALIASING_8X = 0x00000080;
+	var WINDOW_FLAG_ALLOW_SHADERS = 0x00000100;
+	var WINDOW_FLAG_REQUIRE_SHADERS = 0x00000200;
+	var WINDOW_FLAG_DEPTH_BUFFER = 0x00000400;
+	var WINDOW_FLAG_STENCIL_BUFFER = 0x00000800;
+	var WINDOW_FLAG_ALLOW_HIGHDPI = 0x00001000;
+	var WINDOW_FLAG_HIDDEN = 0x00002000;
+	var WINDOW_FLAG_MINIMIZED = 0x00004000;
+	var WINDOW_FLAG_MAXIMIZED = 0x00008000;
+	var WINDOW_FLAG_ALWAYS_ON_TOP = 0x00010000;
+	var WINDOW_FLAG_COLOR_DEPTH_32_BIT = 0x00020000;
 }

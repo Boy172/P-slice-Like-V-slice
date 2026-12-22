@@ -1,230 +1,331 @@
 package lime._internal.backend.native;
 
-import haxe.Int64;
+#if cpp
+import cpp.Pointer;
+#end
 
-import lime.app.Application;
-import lime.math.Vector4;
-import lime.media.openal.AL;
-import lime.media.openal.ALBuffer;
-import lime.media.openal.ALSource;
+import lime.media.AudioFilter;
 import lime.media.AudioManager;
 import lime.media.AudioSource;
-import lime.utils.UInt8Array;
+import lime.media.miniaudio.MAAudioBuffer;
+import lime.media.miniaudio.MAAudioBufferConfig;
+import lime.media.miniaudio.MAAudioRingBuffer;
+import lime.media.miniaudio.MANode;
+import lime.media.miniaudio.MASound;
+import lime.media.miniaudio.MASoundConfig;
 
 @:access(lime.media.AudioBuffer)
 class NativeAudioSource
 {
-	private static var hasDirectChannelsExt:Null<Bool>;
-	private static var hasALSoftLatencyExt:Null<Bool>;
-
-	private var completed:Bool;
-	private var dataLength:Int;
-	private var format:Int;
-	private var handle:ALSource;
-	private var length:Null<Float>;
-	private var loops:Int;
+	private var filters:Array<AudioFilter> = [];
+	private var preRingBuffers:Array<MAAudioRingBuffer> = [];
+	private var postRingBuffers:Array<MAAudioRingBuffer> = [];
+	private var buffer:MAAudioBuffer;
+	private var handle:MASound;
 	private var parent:AudioSource;
-	private var playing:Bool;
-	private var position:Vector4;
 
-	public function new(parent:AudioSource)
+	public function new(parent:AudioSource):Void
 	{
 		this.parent = parent;
-
-		position = new Vector4();
 	}
 
 	public function dispose():Void
 	{
 		if (handle != null)
 		{
-			if (Application.current != null)
-			{
-				if (Application.current.onUpdate.has(checkPlay))
-				{
-					Application.current.onUpdate.remove(checkPlay);
-				}
-			}
-
-			stop();
-
-			AL.sourcei(handle, AL.BUFFER, null);
-
-			AL.deleteSource(handle);
-
+			handle.stop();
+			handle.uninit();
 			handle = null;
+
+			parent.buffer.__audioSources.remove(parent);
 		}
+
+		for (filter in filters)
+		{
+			final outputNode:MANode = filter.outputNode;
+
+			if (outputNode != null)
+			{
+				outputNode.detach_output_bus(0);
+			}
+		}
+
+		filters = [];
+
+		if (buffer != null)
+		{
+			buffer.uninit();
+			buffer = null;
+		}
+
+		preRingBuffers = [];
+
+		postRingBuffers = [];
 	}
 
 	public function init():Void
 	{
-		if (hasALSoftLatencyExt == null)
+		if (handle == null)
 		{
-			hasALSoftLatencyExt = AL.isExtensionPresent("AL_SOFT_source_latency");
-		}
-
-		if (hasDirectChannelsExt == null)
-		{
-			hasDirectChannelsExt = AL.isExtensionPresent("AL_SOFT_direct_channels")
-				&& AL.isExtensionPresent("AL_SOFT_direct_channels_remix");
-		}
-
-		format = 0;
-
-		switch (parent.buffer.dataFormat)
-		{
-			case S16:
-				if (parent.buffer.channels == 1)
-				{
-					format = AL.FORMAT_MONO16;
-				}
-				else if (parent.buffer.channels == 2)
-				{
-					format = AL.FORMAT_STEREO16;
-				}
-			case F32:
-				if (parent.buffer.channels == 1)
-				{
-					format = AL.FORMAT_MONO_FLOAT32;
-				}
-				else if (parent.buffer.channels == 2)
-				{
-					format = AL.FORMAT_STEREO_FLOAT32;
-				}
-		}
-
-		handle = AL.createSource();
-
-		if (parent.buffer.__srcBuffer == null)
-		{
-			parent.buffer.__srcBuffer = AL.createBuffer();
-
-			if (parent.buffer.__srcBuffer != null)
+			if (parent.buffer.__srcMADecoder != null)
 			{
-				AL.bufferData(parent.buffer.__srcBuffer, format, parent.buffer.data, parent.buffer.data.length, parent.buffer.sampleRate);
+				final config:MASoundConfig = MASoundConfig.init();
+
+				config.flags = MASound.FLAG_NO_SPATIALIZATION;
+				config.pDataSource = parent.buffer.__srcMADecoder;
+				config.pNotifications.onAtEnd = sound_atEnd;
+
+				handle = MASound.init(AudioManager.engine, config);
 			}
-		}
+			else if (parent.buffer.__srcMAAudioBuffer != null)
+			{
+				final config:MASoundConfig = MASoundConfig.init();
 
-		AL.sourcei(handle, AL.BUFFER, parent.buffer.__srcBuffer);
+				config.flags = MASound.FLAG_NO_SPATIALIZATION;
+				config.pDataSource = parent.buffer.__srcMAAudioBuffer;
+				config.pNotifications.onAtEnd = sound_atEnd;
 
-		if (hasDirectChannelsExt)
-		{
-			AL.sourcei(handle, AL.DIRECT_CHANNELS_SOFT, AL.REMIX_UNMATCHED_SOFT);
-		}
+				handle = MASound.init(AudioManager.engine, config);
+			}
+			else if (parent.buffer.__srcMAAudioRingBuffer != null)
+			{
+				final config:MASoundConfig = MASoundConfig.init();
 
-		dataLength = parent.buffer.data.length;
+				config.flags = MASound.FLAG_NO_SPATIALIZATION;
+				config.pDataSource = parent.buffer.__srcMAAudioRingBuffer;
+				config.pNotifications.onAtEnd = sound_atEnd;
 
-		if (!Application.current.onUpdate.has(checkPlay))
-		{
-			Application.current.onUpdate.add(checkPlay);
+				handle = MASound.init(AudioManager.engine, config);
+			}
+			else if (parent.buffer.data != null && parent.buffer.data.length > 0)
+			{
+				if (buffer == null)
+				{
+					buffer = MAAudioBuffer.init(MAAudioBufferConfig.init(parent.buffer.format, parent.buffer.channels, parent.buffer.sampleRate,
+						parent.buffer.frames, #if cpp Pointer.ofArray(parent.buffer.data.buffer.getData()) #else null #end));
+				}
+
+				final config:MASoundConfig = MASoundConfig.init();
+
+				config.flags = MASound.FLAG_NO_SPATIALIZATION;
+				config.pDataSource = buffer;
+				config.pNotifications.onAtEnd = sound_atEnd;
+
+				handle = MASound.init(AudioManager.engine, config);
+			}
+
+			if (handle != null)
+			{
+				for (ringBuffer in preRingBuffers)
+				{
+					handle.add_tap(ringBuffer, false);
+				}
+
+				for (ringBuffer in postRingBuffers)
+				{
+					handle.add_tap(ringBuffer, true);
+				}
+
+				if (filters.length > 0)
+				{
+					rebuildFilterChain();
+				}
+
+				parent.buffer.__audioSources.push(parent);
+			}
 		}
 	}
 
 	public function play():Void
 	{
-		if (playing || handle == null)
+		if (handle != null)
 		{
-			return;
+			handle.start();
 		}
-
-		playing = true;
-
-		setCurrentTime(completed ? 0 : getCurrentTime());
 	}
 
 	public function pause():Void
 	{
-		playing = false;
-
-		if (handle == null)
+		if (handle != null)
 		{
-			return;
+			handle.stop();
 		}
-
-		AL.sourcePause(handle);
 	}
 
 	public function stop():Void
 	{
-		if (playing && handle != null && AL.getSourcei(handle, AL.SOURCE_STATE) == AL.PLAYING)
+		if (handle != null)
 		{
-			AL.sourceStop(handle);
+			handle.stop();
+
+			handle.seek_to_pcm_frame(0);
+		}
+	}
+
+	public function addFilter(filter:AudioFilter):Bool
+	{
+		if (filter == null)
+		{
+			return false;
 		}
 
-		playing = false;
+		if (!filters.contains(filter))
+		{
+			filters.push(filter);
 
-		setCurrentTime(0);
+			if (!rebuildFilterChain())
+			{
+				filters.remove(filter);
+
+				rebuildFilterChain();
+
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	public function removeFilter(filter:AudioFilter):Void
+	{
+		if (filter != null && filters.remove(filter))
+		{
+			rebuildFilterChain();
+
+			final outputNode:MANode = filter.outputNode;
+
+			if (outputNode != null)
+			{
+				outputNode.detach_output_bus(0);
+			}
+		}
+	}
+
+	public function addPreRingBuffer(rb:MAAudioRingBuffer):Bool
+	{
+		if (preRingBuffers.contains(rb))
+			return true;
+
+		if (handle != null && !handle.add_tap(rb, false))
+			return false;
+
+		preRingBuffers.push(rb);
+
+		return true;
+	}
+
+	public function removePreRingBuffer(rb:MAAudioRingBuffer):Void
+	{
+		if (preRingBuffers.remove(rb))
+		{
+			if (handle != null)
+			{
+				handle.remove_tap(rb, false);
+			}
+		}
+	}
+
+	public function addPostRingBuffer(rb:MAAudioRingBuffer):Bool
+	{
+		if (postRingBuffers.contains(rb))
+			return true;
+
+		if (handle != null && !handle.add_tap(rb, true))
+			return false;
+
+		postRingBuffers.push(rb);
+
+		return true;
+	}
+
+	public function removePostRingBuffer(rb:MAAudioRingBuffer):Void
+	{
+		if (postRingBuffers.remove(rb))
+		{
+			if (handle != null)
+			{
+				handle.remove_tap(rb, true);
+			}
+		}
+	}
+
+	private function rebuildFilterChain():Bool
+	{
+		if (handle != null)
+		{
+			final endpoint:MANode = AudioManager.engine.get_endpoint();
+
+			if (endpoint == null)
+			{
+				return false;
+			}
+
+			final active:Array<AudioFilter> = [];
+
+			for (filter in filters)
+			{
+				if (filter != null && filter.inputNode != null && filter.outputNode != null && !active.contains(filter))
+				{
+					active.push(filter);
+				}
+			}
+
+			final sources:Array<MANode> = [handle];
+			final targets:Array<MANode> = [];
+
+			for (filter in active)
+			{
+				targets.push(filter.inputNode);
+				sources.push(filter.outputNode);
+			}
+
+			targets.push(endpoint);
+
+			for (source in sources)
+			{
+				source.detach_output_bus(0);
+			}
+
+			for (i in 0...sources.length)
+			{
+				if (sources[i].attach_output_bus(0, targets[i], 0) != SUCCESS)
+				{
+					for (j in 0...i)
+					{
+						sources[j].detach_output_bus(0);
+					}
+
+					return false;
+				}
+			}
+		}
+
+		return true;
 	}
 
 	// Event Handlers
 
-	private function checkPlay(_):Void
+	private function sound_atEnd():Void
 	{
-		if (AL.getSourcei(handle, AL.SOURCE_STATE) == AL.PLAYING)
-		{
-			return;
-		}
-
-		if (loops > 0)
-		{
-			playing = false;
-			loops--;
-			setCurrentTime(0);
-			play();
-			return;
-		}
-
-		if (!completed)
-		{
-			stop();
-			parent.onComplete.dispatch();
-		}
-
-		completed = true;
+		parent.onComplete.dispatch();
 	}
 
 	// Get & Set Methods
+	public function getLength():Float
+	{
+		return handle != null ? handle.get_length_in_seconds() * 1000.0 : 0;
+	}
+
 	public function getCurrentTime():Float
 	{
-		if (completed || (handle != null && AL.getSourcei(handle, AL.SOURCE_STATE) == AL.STOPPED && loops <= 0))
-		{
-			return getLength();
-		}
-		else if (handle != null)
-		{
-			var time = (AL.getSourcef(handle, AL.SEC_OFFSET) * 1000.0) - parent.offset;
-
-			return time < 0 ? 0 : time;
-		}
-
-		return 0;
+		return handle != null ? cast handle.get_cursor_in_seconds() * 1000.0 : 0;
 	}
 
 	public function setCurrentTime(value:Float):Float
 	{
 		if (handle != null)
 		{
-			AL.sourceRewind(handle);
-
-			AL.sourcef(handle, AL.SEC_OFFSET, (value + parent.offset) / 1000.0);
-
-			if (playing)
-				AL.sourcePlay(handle);
-		}
-
-		if (playing)
-		{
-			var timeRemaining = Std.int((getLength() - value) / getPitch());
-
-			if (timeRemaining > 0)
-			{
-				completed = false;
-			}
-			else
-			{
-				playing = false;
-				completed = true;
-			}
+			handle.seek_to_second(value / 1000.0);
 		}
 
 		return value;
@@ -232,118 +333,66 @@ class NativeAudioSource
 
 	public function getGain():Float
 	{
-		if (handle != null)
-		{
-			return AL.getSourcef(handle, AL.GAIN);
-		}
-		else
-		{
-			return 1;
-		}
+		return handle != null ? handle.get_volume() : 1;
 	}
 
 	public function setGain(value:Float):Float
 	{
 		if (handle != null)
 		{
-			AL.sourcef(handle, AL.GAIN, value);
+			handle.set_volume(value);
 		}
 
 		return value;
 	}
 
-	public function getLength():Float
-	{
-		if (length != null)
-		{
-			return length;
-		}
-
-		var bytesPerFrame = parent.buffer.channels * (parent.buffer.bitsPerSample / 8.0);
-
-		var totalFrames = dataLength / bytesPerFrame;
-
-		return ((totalFrames / parent.buffer.sampleRate) * 1000.0) - parent.offset;
-	}
-
-	public function setLength(value:Float):Float
-	{
-		return length = value;
-	}
-
-	public function getLoops():Int
-	{
-		return loops;
-	}
-
-	public function setLoops(value:Int):Int
-	{
-		return loops = value;
-	}
-
 	public function getPitch():Float
 	{
-		if (handle != null)
-		{
-			return AL.getSourcef(handle, AL.PITCH);
-		}
-		else
-		{
-			return 1;
-		}
+		return handle != null ? handle.get_pitch() : 1;
 	}
 
 	public function setPitch(value:Float):Float
 	{
 		if (handle != null)
 		{
-			AL.sourcef(handle, AL.PITCH, value);
+			handle.set_pitch(value);
 		}
 
 		return value;
 	}
 
-	public function getPosition():Vector4
+	public function getPan():Float
+	{
+		return handle != null ? handle.get_pan() : 0;
+	}
+
+	public function setPan(value:Float):Float
 	{
 		if (handle != null)
 		{
-			var value = AL.getSource3f(handle, AL.POSITION);
-			position.x = value[0];
-			position.y = value[1];
-			position.z = value[2];
+			handle.set_pan(value);
 		}
 
-		return position;
+		return value;
 	}
 
-	public function setPosition(value:Vector4):Vector4
+	public function getLoop():Bool
 	{
-		position.x = value.x;
-		position.y = value.y;
-		position.z = value.z;
-		position.w = value.w;
+		return handle != null ? handle.is_looping() : false;
+	}
 
+	public function setLoop(value:Bool):Bool
+	{
 		if (handle != null)
 		{
-			AL.distanceModel(AL.NONE);
-			AL.source3f(handle, AL.POSITION, position.x, position.y, position.z);
+			handle.set_looping(value);
 		}
 
-		return position;
+		return value;
 	}
 
-	public function getLatency():Float
+	public function getPlaying():Bool
 	{
-		if (hasALSoftLatencyExt)
-		{
-			var offsets = AL.getSourcedvSOFT(handle, AL.SEC_OFFSET_LATENCY_SOFT, 2);
-
-			if (offsets != null)
-			{
-				return offsets[1] * 1000;
-			}
-		}
-
-		return 0;
+		return handle != null ? handle.is_playing() : false;
 	}
 }

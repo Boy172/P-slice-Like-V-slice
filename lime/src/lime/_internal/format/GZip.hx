@@ -10,14 +10,16 @@ class GZip
 	public static function compress(bytes:Bytes):Bytes
 	{
 		#if (lime_cffi && !macro)
-		return NativeCFFI.lime_gzip_compress(bytes, Bytes.alloc(0));
+		var result:Bytes = Bytes.alloc(0);
+
+		if (NativeCFFI.lime_gzip_compress(bytes, result))
+		{
+			return result;
+		}
+
+		return null;
 		#elseif js
-		#if commonjs
-		var data = untyped js.Syntax.code("require (\"pako\").gzip")(bytes.getData());
-		#else
-		var data = untyped js.Syntax.code("pako.gzip")(bytes.getData());
-		#end
-		return Bytes.ofData(data);
+		return Bytes.ofData(untyped js.Syntax.code("pako.gzip")(bytes.getData()));
 		#else
 		return null;
 		#end
@@ -26,14 +28,16 @@ class GZip
 	public static function decompress(bytes:Bytes):Bytes
 	{
 		#if (lime_cffi && !macro)
-		return NativeCFFI.lime_gzip_decompress(bytes, Bytes.alloc(0));
+		var result:Bytes = Bytes.alloc(0);
+
+		if (NativeCFFI.lime_gzip_decompress(bytes, result))
+		{
+			return result;
+		}
+
+		return null;
 		#elseif js
-		#if commonjs
-		var data = untyped js.Syntax.code("require (\"pako\").ungzip")(bytes.getData());
-		#else
-		var data = untyped js.Syntax.code("pako.ungzip")(bytes.getData());
-		#end
-		return Bytes.ofData(data);
+		return Bytes.ofData(untyped js.Syntax.code("pako.ungzip")(bytes.getData()));
 		#else
 		return null;
 		#end

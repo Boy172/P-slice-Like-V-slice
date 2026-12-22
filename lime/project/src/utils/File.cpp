@@ -1,4 +1,3 @@
-#include <SDL3/SDL.h>
 #include <utils/File.h>
 
 namespace lime
@@ -6,51 +5,97 @@ namespace lime
 
 	File::File(const char *path, const char *mode)
 	{
-		handle = (void *)SDL_IOFromFile(path, mode);
+		ownedMemory = NULL;
 
-		if (!handle)
+#if defined(ANDROID) || defined(IPHONE)
+		handle = NULL;
+
+#ifdef ANDROID
+		const bool uri = SDL_strstr(path, "://");
+#else
+		const bool uri = false;
+#endif
+
+		if ((*path) != '/' && !uri)
 		{
-			const char *base = SDL_GetBasePath();
+			char *cwd = SDL_GetCurrentDirectory();
 
-			if (base)
+			const char *dirs[2] = {SDL_GetBasePath(), cwd};
+
+			for (int i = 0; i < 2 && !handle; i++)
 			{
 				char *fullpath;
 
-				if (SDL_asprintf(&fullpath, "%s%s", base, path) >= 0)
+				if (dirs[i] && SDL_asprintf(&fullpath, "%s%s", dirs[i], path) >= 0)
 				{
-					handle = (void *)SDL_IOFromFile(fullpath, mode);
+					handle = SDL_IOFromFile(fullpath, mode);
 
 					SDL_free(fullpath);
 				}
 			}
+
+			SDL_free(cwd);
 		}
+		else
+		{
+			handle = SDL_IOFromFile(path, mode);
+		}
+#else
+		handle = SDL_IOFromFile(path, mode);
+#endif
 	}
 
-	File::File(Bytes *bytes)
+	File::File(Bytes *bytes, bool copy)
 	{
-		handle = (void *)SDL_IOFromConstMem(bytes->b, bytes->length);
+		ownedMemory = NULL;
+
+		if (!bytes || !bytes->b || bytes->length == 0)
+		{
+			handle = NULL;
+			return;
+		}
+
+		if (copy)
+		{
+			ownedMemory = SDL_malloc(bytes->length);
+
+			SDL_memcpy(ownedMemory, bytes->b, bytes->length);
+
+			handle = SDL_IOFromMem(ownedMemory, bytes->length);
+		}
+		else
+		{
+			handle = SDL_IOFromConstMem(bytes->b, bytes->length);
+		}
 	}
 
 	bool File::Close()
 	{
+		bool result = false;
+
 		if (handle)
 		{
-			SDL_CloseIO((SDL_IOStream *)handle);
+			result = SDL_CloseIO(handle);
 			handle = NULL;
-			return true;
 		}
 
-		return false;
+		if (ownedMemory)
+		{
+			SDL_free(ownedMemory);
+			ownedMemory = NULL;
+		}
+
+		return result;
 	}
 
 	bool File::Flush()
 	{
-		return handle ? SDL_FlushIO((SDL_IOStream *)handle) : false;
+		return handle ? SDL_FlushIO(handle) : false;
 	}
 
 	size_t File::Read(void *ptr, size_t size)
 	{
-		return handle ? SDL_ReadIO((SDL_IOStream *)handle, ptr, size) : -1;
+		return handle ? SDL_ReadIO(handle, ptr, size) : 0;
 	}
 
 	int64_t File::Seek(int64_t offset, int whence)
@@ -75,17 +120,17 @@ namespace lime
 				break;
 		}
 
-		return SDL_SeekIO((SDL_IOStream *)handle, offset, sdlWhence);
+		return SDL_SeekIO(handle, offset, sdlWhence);
 	}
 
 	int64_t File::Tell()
 	{
-		return handle ? SDL_TellIO((SDL_IOStream *)handle) : -1;
+		return handle ? SDL_TellIO(handle) : -1;
 	}
 
 	size_t File::Write(const void *ptr, size_t size)
 	{
-		return handle ? SDL_WriteIO((SDL_IOStream *)handle, ptr, size) : -1;
+		return handle ? SDL_WriteIO(handle, ptr, size) : 0;
 	}
 
 } // namespace lime

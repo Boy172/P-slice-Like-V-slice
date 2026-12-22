@@ -10,14 +10,16 @@ class Zlib
 	public static function compress(bytes:Bytes):Bytes
 	{
 		#if (lime_cffi && !macro)
-		return NativeCFFI.lime_zlib_compress(bytes, Bytes.alloc(0));
+		var result:Bytes = Bytes.alloc(0);
+
+		if (NativeCFFI.lime_zlib_compress(bytes, result))
+		{
+			return result;
+		}
+
+		return null;
 		#elseif js
-		#if commonjs
-		var data = untyped js.Syntax.code("require (\"pako\").deflate")(bytes.getData());
-		#else
-		var data = untyped js.Syntax.code("pako.deflate")(bytes.getData());
-		#end
-		return Bytes.ofData(data);
+		return Bytes.ofData(untyped js.Syntax.code("pako.deflate")(bytes.getData()));
 		#else
 		return null;
 		#end
@@ -26,14 +28,16 @@ class Zlib
 	public static function decompress(bytes:Bytes):Bytes
 	{
 		#if (lime_cffi && !macro)
-		return NativeCFFI.lime_zlib_decompress(bytes, Bytes.alloc(0));
+		var result:Bytes = Bytes.alloc(0);
+
+		if (NativeCFFI.lime_zlib_decompress(bytes, result))
+		{
+			return result;
+		}
+
+		return null;
 		#elseif js
-		#if commonjs
-		var data = untyped js.Syntax.code("require (\"pako\").inflate")(bytes.getData());
-		#else
-		var data = untyped js.Syntax.code("pako.inflate")(bytes.getData());
-		#end
-		return Bytes.ofData(data);
+		return Bytes.ofData(untyped js.Syntax.code("pako.inflate")(bytes.getData()));
 		#else
 		return null;
 		#end

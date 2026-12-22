@@ -1,11 +1,11 @@
 #include <events/TouchEvent.h>
-#include <hx/CFFIPrime.h>
+#include <system/CFFI.h>
 
 namespace lime
 {
 
-	ValuePointer *TouchEvent::callback = 0;
-	ValuePointer *TouchEvent::eventObject = 0;
+	AutoGCRoot *TouchEvent::callback = 0;
+	AutoGCRoot *TouchEvent::eventObject = 0;
 
 	TouchEvent::TouchEvent()
 	{
@@ -17,13 +17,14 @@ namespace lime
 		dy = 0;
 		pressure = 0;
 		device = 0;
+		timestamp = 0;
 	}
 
 	void TouchEvent::Dispatch(TouchEvent *event)
 	{
 		if (TouchEvent::callback)
 		{
-			value object = (value)TouchEvent::eventObject->Get();
+			value object = TouchEvent::eventObject->get();
 
 			alloc_field(object, val_id("device"), alloc_int(event->device));
 			alloc_field(object, val_id("dx"), alloc_float(event->dx));
@@ -33,8 +34,9 @@ namespace lime
 			alloc_field(object, val_id("type"), alloc_int(event->type));
 			alloc_field(object, val_id("x"), alloc_float(event->x));
 			alloc_field(object, val_id("y"), alloc_float(event->y));
+			alloc_field(object, val_id("timestamp"), alloc_float(event->timestamp));
 
-			TouchEvent::callback->Call();
+			val_call0(TouchEvent::callback->get());
 		}
 	}
 

@@ -20,7 +20,7 @@ class DefineMacro
 				Compiler.define("lime-howlerjs");
 				Compiler.define("lime-webgl");
 			}
-			else
+			else if (!Context.defined("eval"))
 			{
 				Compiler.define("native");
 
@@ -30,27 +30,26 @@ class DefineMacro
 				{
 					Compiler.define("mobile");
 
-					if (cffi)
-					{
-						Compiler.define("lime-opengles");
-					}
+					// if (cffi)
+					// {
+					// 	Compiler.define("lime-opengles");
+					// }
 				}
 				else
 				{
 					Compiler.define("desktop");
 
-					if (cffi)
-					{
-						Compiler.define("lime-opengl");
-					}
+					// if (cffi)
+					// {
+					// 	Compiler.define("lime-opengl");
+					// }
 				}
 
 				if (cffi)
 				{
-					Compiler.define("lime-openal");
 					Compiler.define("lime-cairo");
 					Compiler.define("lime-harfbuzz");
-
+					Compiler.define("lime-miniaudio");
 					Compiler.define("lime-cffi");
 				}
 				else

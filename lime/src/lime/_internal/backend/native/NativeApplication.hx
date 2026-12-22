@@ -29,6 +29,8 @@ import lime.ui.KeyCode;
 import lime.ui.KeyModifier;
 import lime.ui.Touch;
 import lime.ui.Window;
+import lime.utils.Bytes;
+import lime.utils.DroppedFile;
 
 @:access(haxe.Timer)
 @:access(lime._internal.backend.native.NativeCFFI)
@@ -43,6 +45,7 @@ import lime.ui.Window;
 @:access(lime.ui.Gamepad)
 @:access(lime.ui.Joystick)
 @:access(lime.ui.Window)
+@:access(lime.utils.DroppedFile)
 class NativeApplication
 {
 	private var applicationEventInfo = new ApplicationEventInfo();
@@ -86,14 +89,17 @@ class NativeApplication
 		handle = NativeCFFI.lime_application_create();
 		#end
 
+		#if (!macro && lime_cffi && macos)
+		Sys.setCwd(System.applicationDirectory);
+		#end
+
 		Font.init();
 
 		AudioManager.init();
 
 		#if (!macro && lime_cffi && (ios || android))
-		Sensor.registerSensor(SensorType.ACCELEROMETER, NativeCFFI.lime_system_get_first_accelerometer_sensor_id());
-
-		Sensor.registerSensor(SensorType.GYROSCOPE, NativeCFFI.lime_system_get_first_gyroscope_sensor_id());
+		Sensor.registerSensor(SensorType.ACCEL, NativeCFFI.lime_system_get_first_accelerometer_sensor_id());
+		Sensor.registerSensor(SensorType.GYRO, NativeCFFI.lime_system_get_first_gyroscope_sensor_id());
 		#end
 	}
 
@@ -149,6 +155,22 @@ class NativeApplication
 		return 0;
 	}
 
+	public function alert(type:lime.ui.MessageBoxType, message:String, title:String, buttons:Array<String>):Int
+	{
+		if (handle != null)
+		{
+			#if (!macro && lime_cffi)
+			if (buttons == null || buttons.length <= 0)
+			{
+				buttons = ["OK"];
+			}
+			return NativeCFFI.lime_application_alert(handle, type, message, title, buttons);
+			#end
+		}
+
+		return -1;
+	}
+
 	public function exit():Void
 	{
 		AudioManager.shutdown();
@@ -192,14 +214,21 @@ class NativeApplication
 
 	private function handleDropEvent():Void
 	{
-		var window = #if mobile parent.window #else parent.__windowByID.get(dropEventInfo.windowID) #end;
+		var window = parent.__windowByID.get(dropEventInfo.windowID);
+
+		#if mobile
+		if (window == null)
+		{
+			window = parent.window;
+		}
+		#end
 
 		if (window != null)
 		{
 			switch (dropEventInfo.type)
 			{
 				case DROP_FILE:
-					window.onDropFile.dispatch(dropEventInfo.data, dropEventInfo.source, dropEventInfo.x, dropEventInfo.y);
+					window.onDropFile.dispatch(new DroppedFile(dropEventInfo.data), dropEventInfo.source, dropEventInfo.x, dropEventInfo.y);
 				case DROP_TEXT:
 					window.onDropText.dispatch(dropEventInfo.data, dropEventInfo.source, dropEventInfo.x, dropEventInfo.y);
 				case DROP_BEGIN:
@@ -245,6 +274,14 @@ class NativeApplication
 
 			case DISCONNECT:
 				Gamepad.__disconnect(gamepadEventInfo.id);
+
+			case SENSOR_UPDATE:
+				var gamepad = Gamepad.devices.get(gamepadEventInfo.id);
+				if (gamepad != null)
+				{
+					gamepad.onSensorUpdate.dispatch(gamepadEventInfo.sensor, gamepadEventInfo.sensorX, gamepadEventInfo.sensorY, gamepadEventInfo.sensorZ,
+						Int64.fromFloat(gamepadEventInfo.sensorTimestamp));
+				}
 		}
 	}
 
@@ -277,12 +314,27 @@ class NativeApplication
 
 			case DISCONNECT:
 				Joystick.__disconnect(joystickEventInfo.id);
+
+			case SENSOR_UPDATE:
+				var joystick = Joystick.devices.get(joystickEventInfo.id);
+				if (joystick != null)
+				{
+					joystick.onSensorUpdate.dispatch(joystickEventInfo.sensor, joystickEventInfo.sensorX, joystickEventInfo.sensorY,
+						joystickEventInfo.sensorZ, Int64.fromFloat(joystickEventInfo.sensorTimestamp));
+				}
 		}
 	}
 
 	private function handleKeyEvent():Void
 	{
 		var window = parent.__windowByID.get(keyEventInfo.windowID);
+
+		#if mobile
+		if (window == null)
+		{
+			window = parent.window;
+		}
+		#end
 
 		if (window != null)
 		{
@@ -338,6 +390,13 @@ class NativeApplication
 	private function handleMouseEvent():Void
 	{
 		var window = parent.__windowByID.get(mouseEventInfo.windowID);
+
+		#if mobile
+		if (window == null)
+		{
+			window = parent.window;
+		}
+		#end
 
 		if (window != null)
 		{
@@ -443,6 +502,13 @@ class NativeApplication
 	{
 		var window = parent.__windowByID.get(textEventInfo.windowID);
 
+		#if mobile
+		if (window == null)
+		{
+			window = parent.window;
+		}
+		#end
+
 		if (window != null)
 		{
 			switch (textEventInfo.type)
@@ -460,6 +526,8 @@ class NativeApplication
 
 	private function handleTouchEvent():Void
 	{
+		var timestamp:Int64 = Int64.fromFloat(touchEventInfo.timestamp);
+
 		switch (touchEventInfo.type)
 		{
 			case TOUCH_START:
@@ -468,7 +536,7 @@ class NativeApplication
 				if (touch == null)
 				{
 					touch = new Touch(touchEventInfo.x, touchEventInfo.y, touchEventInfo.id, touchEventInfo.dx, touchEventInfo.dy, touchEventInfo.pressure,
-						touchEventInfo.device);
+						touchEventInfo.device, timestamp);
 				}
 				else
 				{
@@ -479,6 +547,7 @@ class NativeApplication
 					touch.dy = touchEventInfo.dy;
 					touch.pressure = touchEventInfo.pressure;
 					touch.device = touchEventInfo.device;
+					touch.timestamp = timestamp;
 				}
 
 				currentTouches.set(touch.id, touch);
@@ -495,6 +564,7 @@ class NativeApplication
 					touch.dx = touchEventInfo.dx;
 					touch.dy = touchEventInfo.dy;
 					touch.pressure = touchEventInfo.pressure;
+					touch.timestamp = timestamp;
 
 					Touch.onEnd.dispatch(touch);
 
@@ -512,6 +582,7 @@ class NativeApplication
 					touch.dx = touchEventInfo.dx;
 					touch.dy = touchEventInfo.dy;
 					touch.pressure = touchEventInfo.pressure;
+					touch.timestamp = timestamp;
 
 					Touch.onMove.dispatch(touch);
 				}
@@ -599,6 +670,13 @@ class NativeApplication
 	{
 		var window = parent.__windowByID.get(windowEventInfo.windowID);
 
+		#if mobile
+		if (window == null)
+		{
+			window = parent.window;
+		}
+		#end
+
 		if (window != null)
 		{
 			switch (windowEventInfo.type)
@@ -652,6 +730,26 @@ class NativeApplication
 					window.__width = windowEventInfo.width;
 					window.__height = windowEventInfo.height;
 					window.onResize.dispatch(windowEventInfo.width, windowEventInfo.height);
+
+				case WINDOW_SCALE_CHANGED:
+					#if (lime_cffi && !macro)
+					final oldScale:Float = window.__displayScale;
+
+					window.__displayScale = NativeCFFI.lime_window_get_display_scale(window.__backend.handle);
+
+					final newScale:Float = window.__displayScale;
+
+					if (newScale != 0)
+					{
+						#if !mobile
+						final scaleRatio:Float = newScale / oldScale;
+
+						window.resize(Math.floor(windowEventInfo.width * scaleRatio), Math.floor(windowEventInfo.height * scaleRatio));
+						#end
+
+						window.onDisplayScaleChange.dispatch(newScale, oldScale);
+					}
+					#end
 
 				case WINDOW_RESTORE:
 					window.__fullscreen = false;
@@ -713,7 +811,7 @@ class NativeApplication
 	}
 }
 
-@:keep /*private*/ class ApplicationEventInfo
+@:keep private class ApplicationEventInfo
 {
 	public var deltaTime:Float;
 	public var type:ApplicationEventType;
@@ -737,7 +835,7 @@ private enum abstract ApplicationEventType(Int)
 	var EXIT = 2;
 }
 
-@:keep /*private*/ class ClipboardEventInfo
+@:keep private class ClipboardEventInfo
 {
 	public var type:ClipboardEventType;
 
@@ -757,7 +855,7 @@ private enum abstract ClipboardEventType(Int)
 	var UPDATE = 0;
 }
 
-@:keep /*private*/ class DropEventInfo
+@:keep private class DropEventInfo
 {
 	public var data:String;
 	public var source:String;
@@ -791,7 +889,7 @@ private enum abstract DropEventType(Int)
 	var DROP_POSITION = 4;
 }
 
-@:keep /*private*/ class GamepadEventInfo
+@:keep private class GamepadEventInfo
 {
 	public var axis:Int;
 	public var button:Int;
@@ -799,8 +897,14 @@ private enum abstract DropEventType(Int)
 	public var type:GamepadEventType;
 	public var axisValue:Float;
 	public var timestamp:Float;
+	public var sensor:Int;
+	public var sensorX:Float;
+	public var sensorY:Float;
+	public var sensorZ:Float;
+	public var sensorTimestamp:Float;
 
-	public function new(type:GamepadEventType = null, id:Int = 0, button:Int = 0, axis:Int = 0, value:Float = 0, timestamp:Float = 0)
+	public function new(type:GamepadEventType = null, id:Int = 0, button:Int = 0, axis:Int = 0, value:Float = 0, timestamp:Float = 0, sensor:Int = 0,
+			sensorX:Float = 0, sensorY:Float = 0, sensorZ:Float = 0, sensorTimestamp:Float = 0)
 	{
 		this.type = type;
 		this.id = id;
@@ -808,11 +912,16 @@ private enum abstract DropEventType(Int)
 		this.axis = axis;
 		this.axisValue = value;
 		this.timestamp = timestamp;
+		this.sensor = sensor;
+		this.sensorX = sensorX;
+		this.sensorY = sensorY;
+		this.sensorZ = sensorZ;
+		this.sensorTimestamp = sensorTimestamp;
 	}
 
 	public function clone():GamepadEventInfo
 	{
-		return new GamepadEventInfo(type, id, button, axis, axisValue, timestamp);
+		return new GamepadEventInfo(type, id, button, axis, axisValue, timestamp, sensor, sensorX, sensorY, sensorZ, sensorTimestamp);
 	}
 }
 
@@ -823,9 +932,10 @@ private enum abstract GamepadEventType(Int)
 	var BUTTON_UP = 2;
 	var CONNECT = 3;
 	var DISCONNECT = 4;
+	var SENSOR_UPDATE = 5;
 }
 
-@:keep /*private*/ class JoystickEventInfo
+@:keep private class JoystickEventInfo
 {
 	public var id:Int;
 	public var index:Int;
@@ -833,8 +943,15 @@ private enum abstract GamepadEventType(Int)
 	public var eventValue:Int;
 	public var x:Float;
 	public var y:Float;
+	public var timestamp:Float;
+	public var sensor:Int;
+	public var sensorX:Float;
+	public var sensorY:Float;
+	public var sensorZ:Float;
+	public var sensorTimestamp:Float;
 
-	public function new(type:JoystickEventType = null, id:Int = 0, index:Int = 0, value:Int = 0, x:Float = 0, y:Float = 0)
+	public function new(type:JoystickEventType = null, id:Int = 0, index:Int = 0, value:Int = 0, x:Float = 0, y:Float = 0, timestamp:Float = 0,
+			sensor:Int = 0, sensorX:Float = 0, sensorY:Float = 0, sensorZ:Float = 0, sensorTimestamp:Float = 0)
 	{
 		this.type = type;
 		this.id = id;
@@ -842,11 +959,17 @@ private enum abstract GamepadEventType(Int)
 		this.eventValue = value;
 		this.x = x;
 		this.y = y;
+		this.timestamp = timestamp;
+		this.sensor = sensor;
+		this.sensorX = sensorX;
+		this.sensorY = sensorY;
+		this.sensorZ = sensorZ;
+		this.sensorTimestamp = sensorTimestamp;
 	}
 
 	public function clone():JoystickEventInfo
 	{
-		return new JoystickEventInfo(type, id, index, eventValue, x, y);
+		return new JoystickEventInfo(type, id, index, eventValue, x, y, timestamp, sensor, sensorX, sensorY, sensorZ, sensorTimestamp);
 	}
 }
 
@@ -854,13 +977,14 @@ private enum abstract JoystickEventType(Int)
 {
 	var AXIS_MOVE = 0;
 	var HAT_MOVE = 1;
-	var BUTTON_DOWN = 3;
-	var BUTTON_UP = 4;
-	var CONNECT = 5;
-	var DISCONNECT = 6;
+	var BUTTON_DOWN = 2;
+	var BUTTON_UP = 3;
+	var CONNECT = 4;
+	var DISCONNECT = 5;
+	var SENSOR_UPDATE = 6;
 }
 
-@:keep /*private*/ class KeyEventInfo
+@:keep private class KeyEventInfo
 {
 	public var keyCode:Float;
 	public var modifier:Int;
@@ -889,7 +1013,7 @@ private enum abstract KeyEventType(Int)
 	var KEY_UP = 1;
 }
 
-@:keep /*private*/ class MouseEventInfo
+@:keep private class MouseEventInfo
 {
 	public var button:Int;
 	public var movementX:Float;
@@ -927,7 +1051,7 @@ private enum abstract MouseEventType(Int)
 	var MOUSE_WHEEL = 3;
 }
 
-@:keep /*private*/ class RenderEventInfo
+@:keep private class RenderEventInfo
 {
 	public var type:RenderEventType;
 
@@ -949,15 +1073,15 @@ private enum abstract RenderEventType(Int)
 	var RENDER_CONTEXT_RESTORED = 2;
 }
 
-@:keep /*private*/ class SensorEventInfo
+@:keep private class SensorEventInfo
 {
 	public var id:Int;
 	public var x:Float;
 	public var y:Float;
 	public var z:Float;
-	public var type:SensorEventType;
+	public var type:SensorType;
 
-	public function new(type:SensorEventType = null, id:Int = 0, x:Float = 0, y:Float = 0, z:Float = 0)
+	public function new(type:SensorType = null, id:Int = 0, x:Float = 0, y:Float = 0, z:Float = 0)
 	{
 		this.type = type;
 		this.id = id;
@@ -972,13 +1096,7 @@ private enum abstract RenderEventType(Int)
 	}
 }
 
-private enum abstract SensorEventType(Int)
-{
-	var ACCELEROMETER = 0;
-	var GYROSCOPE = 1;
-}
-
-@:keep /*private*/ class TextEventInfo
+@:keep private class TextEventInfo
 {
 	public var id:Int;
 	public var length:Int;
@@ -1008,7 +1126,7 @@ private enum abstract TextEventType(Int)
 	var TEXT_EDIT = 1;
 }
 
-@:keep /*private*/ class TouchEventInfo
+@:keep private class TouchEventInfo
 {
 	public var device:Int;
 	public var dx:Float;
@@ -1018,8 +1136,10 @@ private enum abstract TextEventType(Int)
 	public var type:TouchEventType;
 	public var x:Float;
 	public var y:Float;
+	public var timestamp:Float;
 
-	public function new(type:TouchEventType = null, x:Float = 0, y:Float = 0, id:Int = 0, dx:Float = 0, dy:Float = 0, pressure:Float = 0, device:Int = 0)
+	public function new(type:TouchEventType = null, x:Float = 0, y:Float = 0, id:Int = 0, dx:Float = 0, dy:Float = 0, pressure:Float = 0, device:Int = 0,
+			timestamp:Float = 0)
 	{
 		this.type = type;
 		this.x = x;
@@ -1029,11 +1149,12 @@ private enum abstract TextEventType(Int)
 		this.dy = dy;
 		this.pressure = pressure;
 		this.device = device;
+		this.timestamp = timestamp;
 	}
 
 	public function clone():TouchEventInfo
 	{
-		return new TouchEventInfo(type, x, y, id, dx, dy, pressure, device);
+		return new TouchEventInfo(type, x, y, id, dx, dy, pressure, device, timestamp);
 	}
 }
 
@@ -1044,7 +1165,7 @@ private enum abstract TouchEventType(Int)
 	var TOUCH_MOVE = 2;
 }
 
-@:keep /*private*/ class GestureEventInfo
+@:keep private class GestureEventInfo
 {
 	public var x:Float;
 	public var y:Float;
@@ -1093,7 +1214,7 @@ private enum abstract GestureEventType(Int)
 	var GESTURE_CANCEL = 3;
 }
 
-@:keep /*private*/ class WindowEventInfo
+@:keep private class WindowEventInfo
 {
 	public var height:Int;
 	public var type:WindowEventType;
@@ -1135,9 +1256,10 @@ private enum abstract WindowEventType(Int)
 	var WINDOW_RESTORE = 12;
 	var WINDOW_SHOW = 13;
 	var WINDOW_HIDE = 14;
+	var WINDOW_SCALE_CHANGED = 15;
 }
 
-@:keep /*private*/ class OrientationEventInfo
+@:keep private class OrientationEventInfo
 {
 	public var orientation:Int;
 	public var display:Int;

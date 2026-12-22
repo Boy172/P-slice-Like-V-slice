@@ -1,9 +1,9 @@
 package lime.media;
 
+#if lime_miniaudio
+import lime.media.miniaudio.MAAudioRingBuffer;
+#end
 import lime.app.Event;
-import lime.media.openal.AL;
-import lime.media.openal.ALSource;
-import lime.math.Vector4;
 
 /**
 	The `AudioSource` class provides a way to control audio playback in a Lime application.
@@ -27,71 +27,56 @@ class AudioSource
 	public var buffer:AudioBuffer;
 
 	/**
+		The length of the audio, in milliseconds.
+	**/
+	public var length(get, never):Float;
+
+	/**
 		The current playback position of the audio, in milliseconds.
 	**/
 	public var currentTime(get, set):Float;
 
 	/**
-		The gain (volume) of the audio. A value of `1.0` represents the default volume.
+		The gain (volume) of the audio. A value of `1` represents the default volume.
 	**/
 	public var gain(get, set):Float;
 
 	/**
-		The length of the audio, in milliseconds.
-	**/
-	public var length(get, set):Float;
-
-	/**
-		The number of times the audio will loop. A value of `0` means the audio will not loop.
-	**/
-	public var loops(get, set):Int;
-
-	/**
-		The pitch of the audio. A value of `1.0` represents the default pitch.
+		The pitch of the audio. A value of `1` represents the default pitch.
 	**/
 	public var pitch(get, set):Float;
 
 	/**
-		The offset within the audio buffer to start playback, in milliseconds.
+		The pan of the audio. A value of `0` represents the default pan.
 	**/
-	public var offset:Float;
+	public var pan(get, set):Float;
 
 	/**
-		The 3D position of the audio source, represented as a `Vector4`.
+		Whether the audio should loop during playback.
 	**/
-	public var position(get, set):Vector4;
+	public var loop(get, set):Bool;
 
 	/**
-		The estimated output latency, in miliseconds, for this `AudioSource`. If not possible to retrieve will return `0`.
+		Whether the audio source is currently playing or not.
 	**/
-	public var latency(get, never):Float;
+	public var playing(get, never):Bool;
 
 	@:noCompletion private var __backend:AudioSourceBackend;
 
 	/**
 		Creates a new `AudioSource` instance.
-		@param buffer The `AudioBuffer` to associate with this `AudioSource`.
-		@param offset The starting offset within the audio buffer, in milliseconds.
-		@param length The length of the audio to play, in milliseconds. If `null`, the full buffer is used.
-		@param loops The number of times to loop the audio. `0` means no looping.
-	**/
-	public function new(buffer:AudioBuffer = null, offset:Float = 0, length:Null<Int> = null, loops:Int = 0)
-	{
-		this.buffer = buffer;
-		this.offset = offset;
 
+		@param buffer The `AudioBuffer` to associate with this `AudioSource`.
+	**/
+	public function new(buffer:AudioBuffer = null)
+	{
 		__backend = new AudioSourceBackend(this);
 
-		if (length != null && length != 0)
-		{
-			this.length = length;
-		}
+		this.buffer = buffer;
 
-		this.loops = loops;
-
-		if (buffer != null)
+		if (buffer != null && buffer.isValid())
 		{
-			init();
+			__backend.init();
 		}
 	}
 
@@ -103,7 +88,10 @@ class AudioSource
 		__backend.dispose();
 	}
 
-	@:noCompletion private function init():Void
+	/**
+		Initializes the resources used by this `AudioSource`.
+	**/
+	public function init():Void
 	{
 		__backend.init();
 	}
@@ -132,7 +120,44 @@ class AudioSource
 		__backend.stop();
 	}
 
+	public function addFilter(filter:AudioFilter):Bool
+	{
+		return __backend.addFilter(filter);
+	}
+
+	public function removeFilter(filter:AudioFilter):Void
+	{
+		__backend.removeFilter(filter);
+	}
+
+	#if lime_miniaudio
+	public function addPreRingBuffer(rb:MAAudioRingBuffer):Bool
+	{
+		return __backend.addPreRingBuffer(rb);
+	}
+
+	public function removePreRingBuffer(rb:MAAudioRingBuffer):Void
+	{
+		__backend.removePreRingBuffer(rb);
+	}
+
+	public function addPostRingBuffer(rb:MAAudioRingBuffer):Bool
+	{
+		return __backend.addPostRingBuffer(rb);
+	}
+
+	public function removePostRingBuffer(rb:MAAudioRingBuffer):Void
+	{
+		__backend.removePostRingBuffer(rb);
+	}
+	#end
+
 	// Get & Set Methods
+	@:noCompletion private function get_length():Float
+	{
+		return __backend.getLength();
+	}
+
 	@:noCompletion private function get_currentTime():Float
 	{
 		return __backend.getCurrentTime();
@@ -153,26 +178,6 @@ class AudioSource
 		return __backend.setGain(value);
 	}
 
-	@:noCompletion private function get_length():Float
-	{
-		return __backend.getLength();
-	}
-
-	@:noCompletion private function set_length(value:Float):Float
-	{
-		return __backend.setLength(value);
-	}
-
-	@:noCompletion private function get_loops():Int
-	{
-		return __backend.getLoops();
-	}
-
-	@:noCompletion private function set_loops(value:Int):Int
-	{
-		return __backend.setLoops(value);
-	}
-
 	@:noCompletion private function get_pitch():Float
 	{
 		return __backend.getPitch();
@@ -183,19 +188,29 @@ class AudioSource
 		return __backend.setPitch(value);
 	}
 
-	@:noCompletion private function get_position():Vector4
+	@:noCompletion private function get_pan():Float
 	{
-		return __backend.getPosition();
+		return __backend.getPan();
 	}
 
-	@:noCompletion private function set_position(value:Vector4):Vector4
+	@:noCompletion private function set_pan(value:Float):Float
 	{
-		return __backend.setPosition(value);
+		return __backend.setPan(value);
 	}
 
-	@:noCompletion private function get_latency():Float
+	@:noCompletion private function get_loop():Bool
 	{
-		return __backend.getLatency();
+		return __backend.getLoop();
+	}
+
+	@:noCompletion private function set_loop(value:Bool):Bool
+	{
+		return __backend.setLoop(value);
+	}
+
+	@:noCompletion private function get_playing():Bool
+	{
+		return __backend.getPlaying();
 	}
 }
 

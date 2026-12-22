@@ -8,7 +8,6 @@ import lime.app.Future;
 import lime.app.Promise;
 import lime.media.AudioBuffer;
 import lime.graphics.Image;
-import lime.net.HTTPRequest;
 import lime.text.Font;
 import lime.utils.AssetType;
 import lime.utils.Bytes;
@@ -288,14 +287,13 @@ import lime.utils.Bytes;
 		}
 		else
 		{
-			// TODO: More efficient method, use `loadFromBytes` method
 			var bytes = Bytes.alloc(lengths[id]);
 			bytes.blit(0, packedData, positions[id], lengths[id]);
 			if (type == "gzip")
 				bytes = bytes.decompress(GZIP);
 			else if (type == "zip" || type == "deflate")
 				bytes = bytes.decompress(DEFLATE);
-			return Future.withValue(AudioBuffer.fromBytes(bytes));
+			return AudioBuffer.loadFromBytes(bytes);
 		}
 		#end
 	}
@@ -344,29 +342,41 @@ import lime.utils.Bytes;
 
 	public static function loadFromBytes(bytes:Bytes, rootPath:String = null):Future<PackedAssetLibrary>
 	{
+		#if (js && html5)
 		return AssetLibrary.loadFromBytes(bytes, rootPath).then(function(library)
 		{
 			var assetLibrary:PackedAssetLibrary = cast library;
 			return Future.withValue(assetLibrary);
 		});
+		#else
+		return Future.ofWork(function():PackedAssetLibrary return cast fromBytes(bytes, rootPath));
+		#end
 	}
 
 	public static function loadFromFile(path:String, rootPath:String = null):Future<PackedAssetLibrary>
 	{
+		#if (js && html5)
 		return AssetLibrary.loadFromFile(path, rootPath).then(function(library)
 		{
 			var assetLibrary:PackedAssetLibrary = cast library;
 			return Future.withValue(assetLibrary);
 		});
+		#else
+		return Future.ofWork(function():PackedAssetLibrary return cast fromFile(path, rootPath));
+		#end
 	}
 
 	public static function loadFromManifest(manifest:AssetManifest):Future<PackedAssetLibrary>
 	{
+		#if (js && html5)
 		return AssetLibrary.loadFromManifest(manifest).then(function(library)
 		{
 			var assetLibrary:PackedAssetLibrary = cast library;
 			return Future.withValue(assetLibrary);
 		});
+		#else
+		return Future.ofWork(function():PackedAssetLibrary return cast fromManifest(manifest));
+		#end
 	}
 
 	public override function loadImage(id:String):Future<Image>
