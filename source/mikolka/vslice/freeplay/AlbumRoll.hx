@@ -112,7 +112,7 @@ class AlbumRoll extends FlxSpriteGroup
     refresh();
   }
 
-  public function refresh():Void
+  override public function refresh():Void
   {
     sort(SortUtil.byZIndex, FlxSort.ASCENDING);
   }

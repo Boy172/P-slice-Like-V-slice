@@ -51,7 +51,7 @@ jobs:
         run: ${{ inputs.setupScript }}
 
       - name: Install hxvlc for windows
-        run: haxelib install hxvlc 2.2.2 --quiet
+        run: haxelib install hxvlc 2.3.5 --quiet
         if: inputs.os == 'ubuntu-24.04' && steps.load-lib-cache.outputs.cache-hit != 'true'
    
       - name: Uploading new cache

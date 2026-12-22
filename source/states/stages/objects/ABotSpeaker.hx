@@ -1,6 +1,7 @@
 package states.stages.objects;
 
 #if funkin.vis
+import funkin.vis.dsp.Bar;
 import funkin.vis.dsp.SpectralAnalyzer;
 #end
 
@@ -127,7 +128,7 @@ class ABotSpeaker extends FlxSpriteGroup
 	public function initAnalyzer()
 	{
 		@:privateAccess
-		analyzer = new SpectralAnalyzer(snd._channel.__audioSource, 7, 0.1, 40);
+		analyzer = new SpectralAnalyzer(snd._source, 7, 0.1, 40);
 	
 		#if !web
 		// On native it uses FFT stuff that isn't as optimized as the direct browser stuff we use on HTML5

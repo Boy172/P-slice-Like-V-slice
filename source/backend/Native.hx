@@ -175,8 +175,8 @@ class Native
 	#if ATSC_SUPPORT
 	public static inline function isASTCSupported():Bool
 	{
-		@:privateAccess
-		return openfl.Lib.current.stage.context3D.gl.getExtension("KHR_texture_compression_astc_ldr") != null;
+		var context = openfl.Lib.current.stage.context3D;
+		return context != null && context.isASTCSupported();
 	}
 	#end
 }

@@ -4,10 +4,11 @@ import flixel.FlxCamera;
 import flixel.FlxG;
 import flixel.graphics.frames.FlxFrame;
 import flixel.addons.display.FlxRuntimeShader;
-import lime.graphics.opengl.GLProgram;
 import lime.utils.Log;
 import openfl.display.ShaderParameter;
 
+@:access(openfl.display.Stage)
+@:access(openfl.events.UncaughtErrorEvents)
 class RuntimePostEffectShader extends FlxRuntimeShader
 {
   public static var compileFailed:Bool = false;
@@ -131,20 +132,29 @@ class RuntimePostEffectShader extends FlxRuntimeShader
     setUniform('uFrameBounds', [frame.uv.left, frame.uv.top, frame.uv.right, frame.uv.bottom]);
   }
 
-  override function __createGLProgram(vertexSource:String, fragmentSource:String):GLProgram
+  var initFailed:Bool = false;
+
+  override function __initGL():Void
   {
+    if (initFailed) return;
+
+    var events = openfl.Lib.current.stage.__uncaughtErrorEvents;
+    var handled:Bool = events.__enabled;
+    events.__enabled = false;
+
     try
     {
-      final res = super.__createGLProgram(vertexSource, fragmentSource);
-      if (res == null) compileFailed = true;
-      return res;
+      super.__initGL();
     }
     catch (error)
     {
+      initFailed = true;
+      program = null;
       compileFailed = true;
       lastError = Std.string(error);
-      Log.warn(error); // prevent the app from dying immediately
-      return null;
+      Log.warn(error);
     }
+
+    events.__enabled = handled;
   }
 }

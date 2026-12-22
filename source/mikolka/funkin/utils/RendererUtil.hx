@@ -105,7 +105,7 @@ class RendererUtil
 			var path:String = storagePath();
 			if (sys.FileSystem.exists(path))
 			{
-				var value:String = StringTools.trim(sys.io.File.getContent(path));
+				var value:String = std.StringTools.trim(sys.io.File.getContent(path));
 				if (value.length > 0)
 					return value;
 			}

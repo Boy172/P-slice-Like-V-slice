@@ -88,7 +88,7 @@ class ResultsPropsGrp extends FlxTypedSpriteGroup<FlxSprite> {
             }
         }
     }
-    public function refresh() {
+    override public function refresh():Void {
         clear();
         sprites.sort((a,b) -> FlxSort.byValues(FlxSort.ASCENDING,a.zIndex,b.zIndex));
         for (sprite in sprites){

@@ -1,9 +1,10 @@
 package shaders;
 
 import flixel.addons.display.FlxRuntimeShader;
-import lime.graphics.opengl.GLProgram;
 import lime.app.Application;
 
+@:access(openfl.display.Stage)
+@:access(openfl.events.UncaughtErrorEvents)
 class ErrorHandledShader extends FlxShader implements IErrorHandler
 {
 	public var shaderName:String = '';
@@ -14,18 +15,28 @@ class ErrorHandledShader extends FlxShader implements IErrorHandler
 		super();
 	}
 
-	override function __createGLProgram(vertexSource:String, fragmentSource:String):GLProgram
+	var initFailed:Bool = false;
+
+	override function __initGL():Void
 	{
+		if (initFailed) return;
+
+		var events = openfl.Lib.current.stage.__uncaughtErrorEvents;
+		var handled:Bool = events.__enabled;
+		events.__enabled = false;
+
 		try
 		{
-			final res = super.__createGLProgram(vertexSource, fragmentSource);
-			return res;
+			super.__initGL();
 		}
 		catch (error)
 		{
+			initFailed = true;
+			program = null;
 			ErrorHandledShader.crashSave(this.shaderName, error, onError);
-			return null;
 		}
+
+		events.__enabled = handled;
 	}
 	
 	public static function crashSave(shaderName:String, error:Dynamic, onError:Dynamic) // prevent the app from dying immediately
@@ -54,6 +65,8 @@ class ErrorHandledShader extends FlxShader implements IErrorHandler
 	}
 }
 
+@:access(openfl.display.Stage)
+@:access(openfl.events.UncaughtErrorEvents)
 class ErrorHandledRuntimeShader extends FlxRuntimeShader implements IErrorHandler
 {
 	public var shaderName:String = '';
@@ -64,18 +77,28 @@ class ErrorHandledRuntimeShader extends FlxRuntimeShader implements IErrorHandle
 		super(fragmentSource, vertexSource);
 	}
 
-	override function __createGLProgram(vertexSource:String, fragmentSource:String):GLProgram
+	var initFailed:Bool = false;
+
+	override function __initGL():Void
 	{
+		if (initFailed) return;
+
+		var events = openfl.Lib.current.stage.__uncaughtErrorEvents;
+		var handled:Bool = events.__enabled;
+		events.__enabled = false;
+
 		try
 		{
-			final res = super.__createGLProgram(vertexSource, fragmentSource);
-			return res;
+			super.__initGL();
 		}
 		catch (error)
 		{
+			initFailed = true;
+			program = null;
 			ErrorHandledShader.crashSave(this.shaderName, error, onError);
-			return null;
 		}
+
+		events.__enabled = handled;
 	}
 }
 

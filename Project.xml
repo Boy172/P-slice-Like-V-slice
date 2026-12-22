@@ -159,7 +159,7 @@
 	<assets path="art/readme.txt" rename="do NOT readme.txt" unless="mobile" />
 
 	<haxelib name="flixel" />
-	<haxelib name="flixel-addons" version="3.3.2" />
+	<haxelib name="flixel-addons" />
 	<haxelib name="hxcpp" />
 	<haxelib name="extension-haptics" if="mobile" />
 	<haxelib name="extension-androidtools" if="android" />
@@ -179,6 +179,8 @@
 	<haxelib name="hxdiscord_rpc" if="DISCORD_ALLOWED" />
 	<haxelib name="flxanimate" />
 	<haxelib name="flixel-animate" />
+
+	<template path="templates" />
 
 	<config:ios category_type="public.app-category.music-games" />
 	<config:mac category_type="public.app-category.music-games" />

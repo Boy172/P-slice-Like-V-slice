@@ -15,7 +15,7 @@ import openfl.display.BitmapData;
 import openfl.display.BlendMode;
 import openfl.display.DisplayObjectRenderer;
 import openfl.display.Graphics;
-import openfl.display.OpenGLRenderer;
+import openfl.display.Context3DRenderer;
 import openfl.display._internal.Context3DGraphics;
 import openfl.display3D.Context3D;
 import openfl.display3D.Context3DClearMask;
@@ -221,7 +221,7 @@ class FlxFilteredSprite extends FlxSprite
 }
 
 @:noCompletion
-@:access(openfl.display.OpenGLRenderer)
+@:access(openfl.display.Context3DRenderer)
 @:access(openfl.filters.BitmapFilter)
 @:access(openfl.geom.Rectangle)
 @:access(openfl.display.Stage)
@@ -236,13 +236,13 @@ class FlxFilteredSprite extends FlxSprite
 @:access(openfl.display3D.Context3D)
 class FlxAnimateFilterRenderer
 {
-  var renderer:OpenGLRenderer;
+  var renderer:Context3DRenderer;
   var context:Context3D;
 
   public function new()
   {
     // context = new openfl.display3D.Context3D(null);
-    renderer = new OpenGLRenderer(FlxG.game.stage.context3D);
+    renderer = new Context3DRenderer(FlxG.game.stage.context3D);
     renderer.__worldTransform = new Matrix();
     renderer.__worldColorTransform = new ColorTransform();
   }

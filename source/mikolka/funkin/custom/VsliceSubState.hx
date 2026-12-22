@@ -11,7 +11,7 @@ class VsliceSubState extends MusicBeatSubstate
 	 * Refreshes the state, by redoing the render order of all sprites.
 	 * It does this based on the `zIndex` of each prop.
 	 */
-	public function refresh()
+	override public function refresh():Void
 	{
 		sort(SortUtil.byZIndex, FlxSort.ASCENDING);
 	}

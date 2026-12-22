@@ -2,6 +2,7 @@ package mikolka.stages.objects;
 
 import mikolka.compatibility.ModsHelper;
 #if funkin.vis
+import funkin.vis.dsp.Bar;
 import funkin.vis.dsp.SpectralAnalyzer;
 #end
 
