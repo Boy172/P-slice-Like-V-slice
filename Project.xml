@@ -16,8 +16,8 @@
 
 	<set name="APP_ID" value="0x0100f6c013bbc000" />
 	<meta build-number="390" />
-	<config type="android" gradle-version="8.13" gradle-plugin="8.8.0" ndkVersion="27.3"
-		minimum-sdk-version="26" target-sdk-version="35" />
+	<config type="android" gradle-version="8.14.5" gradle-plugin="8.13.2" ndkVersion="27.3"
+		minimum-sdk-version="26" target-sdk-version="36" />
 
 	<haxedef name="LINC_LUA_RELATIVE_DYNAMIC_LIB" />
 
