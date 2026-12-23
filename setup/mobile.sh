@@ -29,5 +29,6 @@ haxelib git linc_luajit https://github.com/Psych-Slice/linc_luajit-mobile.git --
 (cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml) || exit 1
 python3 setup/patch-flxanimate.py "$(haxelib libpath flxanimate)" || exit 1
 python3 setup/patch-openfl.py "$(haxelib libpath openfl)" || exit 1
+python3 setup/patch-flixel.py "$(haxelib libpath flixel)" || exit 1
 
 echo Finished!

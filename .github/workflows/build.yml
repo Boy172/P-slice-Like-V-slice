@@ -66,6 +66,10 @@ jobs:
         shell: bash
         run: python3 setup/patch-openfl.py "$(haxelib libpath openfl)"
 
+      - name: Patch flixel draw items
+        shell: bash
+        run: python3 setup/patch-flixel.py "$(haxelib libpath flixel)"
+
       - name: Restore existing build cache for faster compilation
         id: load-cache
         uses: actions/cache@v3
