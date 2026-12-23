@@ -62,6 +62,10 @@ jobs:
         shell: bash
         run: haxelib dev lime "$GITHUB_WORKSPACE/lime"
 
+      - name: Patch openfl shader converter
+        shell: bash
+        run: python3 setup/patch-openfl.py "$(haxelib libpath openfl)"
+
       - name: Restore existing build cache for faster compilation
         id: load-cache
         uses: actions/cache@v3

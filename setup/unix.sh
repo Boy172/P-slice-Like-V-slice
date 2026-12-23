@@ -25,4 +25,5 @@ haxelib git hxCodec https://github.com/polybiusproxy/hxCodec.git 0a51aed0d9523d2
 haxelib git linc_luajit https://github.com/superpowers04/linc_luajit 1906c4a96f6bb6df66562b3f24c62f4c5bba14a7 --skip-dependencies
 (cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml) || exit 1
 python3 setup/patch-flxanimate.py "$(haxelib libpath flxanimate)" || exit 1
+python3 setup/patch-openfl.py "$(haxelib libpath openfl)" || exit 1
 echo Finished!

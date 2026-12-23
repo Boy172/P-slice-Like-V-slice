@@ -19,6 +19,20 @@
 	<config type="android" gradle-version="8.14.5" gradle-plugin="8.13.2" ndkVersion="27.3"
 		minimum-sdk-version="26" target-sdk-version="36" />
 
+	<config:android if="android">
+		<manifest>
+			<uses-permission android:name="android.permission.WAKE_LOCK" />
+			<uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+			<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+			<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+			<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+			<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+			<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+			<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+			<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+		</manifest>
+	</config:android>
+
 	<haxedef name="LINC_LUA_RELATIVE_DYNAMIC_LIB" />
 
 	<app preloader="mikolka.vslice.FunkinPreloader" />

@@ -34,10 +34,17 @@ class CrashState extends FlxState
 		#if DISCORD_ALLOWED
 		DiscordClient.shutdown();
 		#end
-		var previousScreen = new FlxSprite(0, 0, BitmapData.fromImage(FlxG.stage.window.readPixels()));
-		previousScreen.setGraphicSize(FlxG.width,FlxG.height);
-		previousScreen.updateHitbox();
-		add(previousScreen);
+		try
+		{
+			var previousScreen = new FlxSprite(0, 0, BitmapData.fromImage(FlxG.stage.window.readPixels()));
+			previousScreen.setGraphicSize(FlxG.width,FlxG.height);
+			previousScreen.updateHitbox();
+			add(previousScreen);
+		}
+		catch (e:haxe.Exception)
+		{
+			trace('Crash screen capture unavailable: ' + e.message);
+		}
 		openSubState(new UserErrorSubstate(stateCrash,true));
 		
 	}

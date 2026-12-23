@@ -35,6 +35,7 @@ class CrashHandler
 	static var crashCount:Int = 0;
 	static var lastCrashTime:Float = 0;
 	static var fallbackField:openfl.text.TextField;
+	static var firstError:String = '';
 
 	static function showFallback(message:String):Void
 	{
@@ -61,6 +62,11 @@ class CrashHandler
 		fallbackField.text = message;
 	}
 
+	static function shorten(text:String):String
+	{
+		return text.length > 1200 ? text.substr(0, 1200) + '...' : text;
+	}
+
 	private static function onUncaughtError(e:UncaughtErrorEvent):Void
 	{
 		var errorStack = CallStack.exceptionStack(true);
@@ -68,10 +74,16 @@ class CrashHandler
 		var now:Float = haxe.Timer.stamp();
 		crashCount = (now - lastCrashTime < 2) ? crashCount + 1 : 1;
 		lastCrashTime = now;
+
+		var details:String = Std.string(e.error) + '\n' + CallStack.toString(errorStack);
+		trace('Uncaught error: ' + details);
+		if (crashCount == 1)
+			firstError = details;
+
 		if (crashCount >= 3)
 		{
 			e.preventDefault();
-			showFallback('ERROR REPETIDO AL CAMBIAR DE PANTALLA\n\n' + Std.string(e.error) + '\n\n' + CallStack.toString(errorStack));
+			showFallback('ERROR REPETIDO AL CAMBIAR DE PANTALLA\n\nPRIMER ERROR:\n' + shorten(firstError) + '\n\nULTIMO ERROR:\n' + shorten(details));
 			return;
 		}
 

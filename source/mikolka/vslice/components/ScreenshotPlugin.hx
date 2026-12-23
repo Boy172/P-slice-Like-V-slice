@@ -279,7 +279,25 @@ class ScreenshotPlugin extends FlxBasic
   {
     onPreScreenshot.dispatch();
 
-    var shot = new Bitmap(BitmapData.fromImage(FlxG.stage.window.readPixels()));
+    var image:lime.graphics.Image = null;
+    try
+    {
+      image = FlxG.stage.window.readPixels();
+    }
+    catch (e:haxe.Exception)
+    {
+      trace('Screenshot unavailable: ' + e.message);
+    }
+    if (image == null)
+    {
+      if (wasMouseHidden && !FlxG.mouse.visible)
+      {
+        wasMouseHidden = false;
+        FlxG.mouse.visible = true;
+      }
+      return;
+    }
+    var shot = new Bitmap(BitmapData.fromImage(image));
     if (screenshotBeingSpammed == true)
     {
       // Save the screenshots to the buffer instead

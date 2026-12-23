@@ -1,101 +1,78 @@
 import os
-import re
-import subprocess
 import sys
 
+p = os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "ShaderCConverter.hx")
 
-def locate():
-    if len(sys.argv) > 1:
-        return sys.argv[1]
-    out = subprocess.run(["haxelib", "libpath", "openfl"], capture_output=True, text=True).stdout.strip().splitlines()
-    for line in reversed(out):
-        line = line.strip()
-        if line and os.path.isdir(line):
-            return line
-    sys.exit("openfl no encontrado")
+if not os.path.isfile(p):
+    print("openfl sin convertidor BGFX, nada que parchear")
+    raise SystemExit(0)
 
+with open(p, encoding="utf-8", newline="") as f:
+    t = f.read()
 
-def read(path):
-    with open(path, "r", encoding="utf-8", newline="") as f:
-        return f.read()
+if "renameSwizzleUniforms" in t:
+    print("openfl ya esta parcheado")
+    raise SystemExit(0)
 
-
-def write(path, text):
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
+nl = "\r\n" if "\r\n" in t else "\n"
+t = t.replace("\r\n", "\n")
 
 
-def patch(path, olds, new, count):
-    text = read(path)
-    if text.count(new) == count and all(text.count(old) == 0 for old in olds):
-        print("ya aplicado: " + os.path.basename(path))
-        return
-    for old in olds:
-        if text.count(old) == count:
-            write(path, text.replace(old, new))
-            print("parcheado: " + os.path.basename(path))
-            return
-    sys.exit("parche fallido en " + path)
+def replace(old, new):
+    global t
+    if t.count(old) != 1:
+        sys.exit("parche fallido en ShaderCConverter.hx: " + old)
+    t = t.replace(old, new)
 
 
-def patch_workaround(path):
-    text = read(path)
-    if "wasComplexBlend" in text:
-        print("ya aplicado: workaround")
-        return
+function = """	function renameSwizzleUniforms(source:String):String
+	{
+		swizzleAliases = new Map<String, String>();
+		final swizzle:EReg = ~/^([xyzw]{1,4}|[rgba]{1,4}|[stpq]{1,4})$/;
 
-    block = re.compile(
-        r"(?P<indent>[ \t]*)if \(!__coherentBlendsSupported\)\r?\n"
-        r"[ \t]*\{\r?\n"
-        r"(?:[^\n]*\n){1,8}?"
-        r"[ \t]*__context3D\.__setGLBlend\(cacheBlendState\);\r?\n"
-        r"[ \t]*\}\r?\n"
-    )
-    found = block.findall(text)
-    if len(found) != 1:
-        sys.exit("parche fallido en workaround: bloque no encontrado")
-    indent = found[0]
-    text = block.sub(lambda m: indent + "var wasComplexBlend = __context3D.__usingComplexBlend;\n", text, count=1)
+		for (declaration in findDeclarations(source))
+		{
+			switch (declaration.qualifier)
+			{
+				case UNIFORM if (unpackUniform("", declaration.type) != null):
+					for (name in declaration.names)
+						if (swizzle.match(name)) swizzleAliases.set(name, 'openfl_swz_$name');
+				default:
+			}
+		}
 
-    anchor = re.compile(r"(?P<indent>[ \t]*)if \(__context3D\.__usingComplexBlend\) return;\r?\n")
-    anchors = anchor.findall(text)
-    if len(anchors) != 1:
-        sys.exit("parche fallido en workaround: ancla no encontrada")
-    i = anchors[0]
-    addition = (
-        i + "if (wasComplexBlend && !__coherentBlendsSupported)\n"
-        + i + "{\n"
-        + i + "\t@:privateAccess\n"
-        + i + "\tvar cacheBlendState = __context3D.__contextState.__enableGLBlend;\n"
-        + i + "\t__context3D.__setGLBlend(false);\n"
-        + i + "\t__context3D.__setGLBlend(cacheBlendState);\n"
-        + i + "}\n"
-    )
-    text = anchor.sub(lambda m: m.group(0) + addition, text, count=1)
-    write(path, text)
-    print("parcheado: OpenGLRenderer.hx (workaround)")
+		if (!swizzleAliases.keys().hasNext()) return source;
 
+		final edits:Array<SourceEdit> = [];
 
-root = locate()
-src = os.path.join(root, "src", "openfl")
+		for (token in tokenize(source))
+		{
+			if (token.type != IDENTIFIER) continue;
 
-patch(
-    os.path.join(src, "display3D", "Context3D.hx"),
-    ["if (OpenGLRenderer.__coherentBlendsSupported)"],
-    "if (OpenGLRenderer.__coherentBlendsSupported && __usingComplexBlend)",
-    4,
-)
+			final alias:Null<String> = swizzleAliases.get(token.data);
+			if (alias == null) continue;
 
-renderer = os.path.join(src, "display", "OpenGLRenderer.hx")
+			edits.push({start: tokenStart(token), end: tokenEnd(token), text: alias});
+		}
 
-patch(
-    renderer,
-    [
-        "if (__blendMode == value && !__complexBlendsSupported) return;",
-        "if (__blendMode == value) return;",
-    ],
-    "if (__blendMode == value && !(__complexBlendsSupported && __context3D.__usingComplexBlend)) return;",
-    1,
-)
+		return applyEdits(source, edits);
+	}
 
-patch_workaround(renderer)
+	function renameReservedIdentifiers(source:String):String"""
+
+replace("	var tokenizedSource:Null<String> = null;\n", "	var tokenizedSource:Null<String> = null;\n	var swizzleAliases:Map<String, String> = new Map<String, String>();\n")
+replace("		source = renameReservedIdentifiers(source);\n", "		source = renameSwizzleUniforms(source);\n		source = renameReservedIdentifiers(source);\n")
+replace("	function renameReservedIdentifiers(source:String):String", function)
+replace("""		final internal:String = '${name}_internal';
+""", """		var original:String = name;
+		for (key => alias in swizzleAliases)
+			if (alias == name) original = key;
+
+		final internal:String = '${original}_internal';
+""")
+replace("new EReg('\\\\b${varying.name}\\\\b', 'g')", "new EReg('(?<![.\\\\w])${varying.name}\\\\b', 'g')")
+
+with open(p, "w", encoding="utf-8", newline="") as f:
+    f.write(t.replace("\n", nl))
+
+print("openfl parcheado")
