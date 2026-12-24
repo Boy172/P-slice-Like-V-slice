@@ -113,6 +113,7 @@ class Main extends Sprite
 	public function new()
 	{
 		super();
+		openfl.utils.Assets.allowHardwareTextures = false;
 		if (stage != null)
 		{
 			init();
