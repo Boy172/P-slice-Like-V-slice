@@ -11,6 +11,8 @@ import mikolka.funkin.utils.NoteVibrationsHandler.NoteStatus;
 class StrumNote extends FlxSprite
 {
 	public static final CONFIRM_HOLD_TIME:Float = 0.15;
+	public static inline final VSLICE_SKIN:String = 'noteSkins/vsliceStrums';
+	public var vsliceArt(default, null):Bool = false;
 
 	public var rgbShader:RGBShaderReference;
 	public var resetAnim:Float = 0;
@@ -128,14 +130,26 @@ class StrumNote extends FlxSprite
 		}
 		else
 		{
-			frames = Paths.getSparrowAtlas(texture);
+			var hadVSliceArt:Bool = vsliceArt;
+			vsliceArt = wantsVSliceArt();
+			if (vsliceArt)
+			{
+				useRGBShader = false;
+				rgbShader.enabled = false;
+			}
+			else if (hadVSliceArt)
+				useRGBShader = Note.rgbActive();
+			frames = Paths.getSparrowAtlas(vsliceArt ? VSLICE_SKIN : texture);
 			animation.addByPrefix('green', 'arrowUP');
 			animation.addByPrefix('blue', 'arrowDOWN');
 			animation.addByPrefix('purple', 'arrowLEFT');
 			animation.addByPrefix('red', 'arrowRIGHT');
 
 			antialiasing = ClientPrefs.data.antialiasing;
-			setGraphicSize(Std.int(width * 0.7));
+			if (vsliceArt)
+				scale.set(0.7, 0.7);
+			else
+				setGraphicSize(Std.int(width * 0.7));
 
 			switch (Math.abs(noteData) % 4)
 			{
@@ -163,6 +177,18 @@ class StrumNote extends FlxSprite
 		{
 			playAnim(lastAnim, true);
 		}
+	}
+
+	function wantsVSliceArt():Bool
+	{
+		if (texture != Note.defaultNoteSkin)
+			return false;
+		#if MODS_ALLOWED
+		if (NativeFileSystem.exists(Paths.modsImages(texture)))
+			return false;
+		#end
+		return Std.isOfType(FlxG.state, states.PlayState) || Std.isOfType(FlxG.state, states.editors.ChartingState)
+			|| (FlxG.state != null && Std.isOfType(FlxG.state.subState, options.VisualsSettingsSubState));
 	}
 
 	function addConfirmAnimations(dir:String):Void

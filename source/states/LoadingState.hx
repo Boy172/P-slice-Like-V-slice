@@ -55,30 +55,23 @@ class LoadingState extends MusicBeatState
 
 	var target:FlxState = null;
 	var stopMusic:Bool = false;
-	var dontUpdate:Bool = false;
 
 	var barGroup:FlxSpriteGroup;
 	var bar:FlxSprite;
 	var barWidth:Int = 0;
 	var intendedPercent:Float = 0;
 	var curPercent:Float = 0;
-	var stateChangeDelay:Float = 0;
 
-	#if PSYCH_WATERMARKS
-	var logo:FlxSprite;
-	var pessy:FlxSprite;
-	var loadingText:FlxText;
+	static inline final BAR_PAD:Int = 16;
+	static inline final FILL_TIME:Float = 0.35;
 
-	var timePassed:Float;
-	var shakeFl:Float;
-	var shakeMult:Float = 0;
-
-	var isSpinning:Bool = false;
-	var spawnedPessy:Bool = false;
-	var pressedTimes:Int = 0;
-	#else
-	var funkay:FlxSprite;
-	#end
+	var micStand:FlxSprite;
+	var coverBar:FlxSprite;
+	var runner:FlxSprite;
+	var barStartX:Float = 0;
+	var targetProgress:Float = 0;
+	var displayProgress:Float = 0;
+	var assetsReady:Bool = false;
 
 	#if HSCRIPT_ALLOWED
 	var hscript:HScript;
@@ -99,6 +92,7 @@ class LoadingState extends MusicBeatState
 		#end
 
 		persistentUpdate = true;
+		FlxTransitionableState.skipNextTransOut = true;
 		barGroup = new FlxSpriteGroup();
 		add(barGroup);
 
@@ -174,47 +168,64 @@ class LoadingState extends MusicBeatState
 		}
 		#end
 
-		#if PSYCH_WATERMARKS // PSYCH LOADING SCREEN
-		var bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		bg.antialiasing = ClientPrefs.data.antialiasing;
-		bg.setGraphicSize(Std.int(FlxG.width));
-		bg.color = 0xFFD16FFF;
-		bg.updateHitbox();
-		addBehindBar(bg);
+		barGroup.visible = false;
+		buildVSliceScreen();
+		super.create();
+	}
 
-		loadingText = new FlxText((FlxG.width / 2) - 200, 600, 400, Language.getPhrase('now_loading', 'Now Loading', ['...']), 32);
-		loadingText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, LEFT, OUTLINE_FAST, FlxColor.BLACK);
-		loadingText.borderSize = 2;
-		addBehindBar(loadingText);
-
-		logo = new FlxSprite(0, 0).loadGraphic(Paths.image('loading_screen/icon'));
-		logo.antialiasing = ClientPrefs.data.antialiasing;
-		logo.scale.set(0.75, 0.75);
-		logo.updateHitbox();
-		logo.screenCenter();
-		logo.x -= 50;
-		logo.y -= 40;
-		addBehindBar(logo);
-		#else // BASE GAME LOADING SCREEN
-		var bg = new FlxSprite().makeGraphic(1, 1, 0xFFCAFF4D);
+	function buildVSliceScreen()
+	{
+		var bg = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		bg.scale.set(FlxG.width, FlxG.height);
 		bg.updateHitbox();
-		bg.screenCenter();
-		addBehindBar(bg);
+		bg.scrollFactor.set();
+		add(bg);
 
-		funkay = new FlxSprite(0, 0).loadGraphic(Paths.image('funkay'));
-		funkay.antialiasing = ClientPrefs.data.antialiasing;
-		funkay.setGraphicSize(0, FlxG.height);
-		funkay.updateHitbox();
-		addBehindBar(funkay);
-		#end
-		super.create();
+		micStand = new FlxSprite().loadGraphic(Paths.image('loading_screen/vslice/mic-stand'));
+		micStand.antialiasing = ClientPrefs.data.antialiasing;
+		micStand.scale.set(0.34, 0.34);
+		micStand.updateHitbox();
+		micStand.setPosition(FlxG.width - (micStand.width + 45), FlxG.height - (micStand.height + 30));
+		micStand.scrollFactor.set();
+		add(micStand);
 
-		if (stateChangeDelay <= 0 && checkLoaded())
+		barStartX = micStand.x;
+		coverBar = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		coverBar.scale.set(Std.int(micStand.width) + BAR_PAD, Std.int(micStand.height) + BAR_PAD);
+		coverBar.updateHitbox();
+		coverBar.alpha = 0.9;
+		coverBar.setPosition(barStartX, micStand.y);
+		coverBar.scrollFactor.set();
+		add(coverBar);
+
+		var isGF:Bool = FlxG.random.bool(50);
+		var offsetX:Float = isGF ? 70 : 40;
+		var offsetY:Float = isGF ? 110 : 105;
+		runner = new FlxSprite();
+		runner.frames = Paths.getSparrowAtlas('loading_screen/vslice/' + (isGF ? 'gf' : 'bf'));
+		runner.animation.addByPrefix('idle', 'run', 24, true);
+		runner.animation.play('idle');
+		runner.antialiasing = ClientPrefs.data.antialiasing;
+		runner.scale.set(0.38, 0.38);
+		runner.updateHitbox();
+		runner.setPosition(FlxG.width - (runner.width + offsetX), FlxG.height - (runner.height + offsetY));
+		runner.scrollFactor.set();
+		add(runner);
+	}
+
+	function updateVSliceBar(elapsed:Float)
+	{
+		if (assetsReady)
+			targetProgress = 1;
+		else if (loadMax > 0)
+			targetProgress = Math.max(targetProgress, FlxMath.bound(loaded / loadMax, 0, 1));
+
+		if (displayProgress < targetProgress)
 		{
-			dontUpdate = true;
-			onLoad();
+			var eased:Float = FlxMath.lerp(targetProgress, displayProgress, Math.pow(0.01, elapsed / 0.2));
+			displayProgress = Math.min(targetProgress, Math.max(eased, displayProgress + elapsed / FILL_TIME));
 		}
+		coverBar.x = barStartX + (coverBar.width - BAR_PAD) * displayProgress;
 	}
 
 	function addBehindBar(obj:flixel.FlxBasic)
@@ -227,116 +238,50 @@ class LoadingState extends MusicBeatState
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
-		if (dontUpdate)
-			return;
-
-		if (!transitioning)
+		#if HSCRIPT_ALLOWED
+		if (hscript != null)
 		{
-			if (!finishedLoading && checkLoaded())
+			if (!transitioning)
 			{
-				if (stateChangeDelay <= 0)
+				if (!finishedLoading && checkLoaded())
 				{
 					transitioning = true;
 					onLoad();
 					return;
 				}
-				else
-					stateChangeDelay = Math.max(0, stateChangeDelay - elapsed);
+				intendedPercent = loadMax > 0 ? loaded / loadMax : 0;
 			}
-			intendedPercent = loaded / loadMax;
-		}
 
-		if (curPercent != intendedPercent)
-		{
-			if (Math.abs(curPercent - intendedPercent) < 0.001)
-				curPercent = intendedPercent;
-			else
-				curPercent = FlxMath.lerp(intendedPercent, curPercent, Math.exp(-elapsed * 15));
+			if (curPercent != intendedPercent)
+			{
+				if (Math.abs(curPercent - intendedPercent) < 0.001)
+					curPercent = intendedPercent;
+				else
+					curPercent = FlxMath.lerp(intendedPercent, curPercent, Math.exp(-elapsed * 15));
 
-			bar.scale.x = barWidth * curPercent;
-			bar.updateHitbox();
-		}
+				bar.scale.x = barWidth * curPercent;
+				bar.updateHitbox();
+			}
 
-		#if HSCRIPT_ALLOWED
-		if (hscript != null)
-		{
 			if (hscript.exists('onUpdate'))
 				hscript.call('onUpdate', [elapsed]);
 			return;
 		}
 		#end
 
-		#if PSYCH_WATERMARKS // PSYCH LOADING SCREEN
-		timePassed += elapsed;
-		shakeFl += elapsed * 3000;
-		var dots:String = '';
-		switch (Math.floor(timePassed % 1 * 3))
+		if (transitioning || coverBar == null)
+			return;
+
+		if (!assetsReady && checkLoaded())
+			assetsReady = true;
+
+		updateVSliceBar(elapsed);
+
+		if (assetsReady && displayProgress >= 1)
 		{
-			case 0:
-				dots = '.';
-			case 1:
-				dots = '..';
-			case 2:
-				dots = '...';
+			transitioning = true;
+			onLoad();
 		}
-		loadingText.text = Language.getPhrase('now_loading', 'Now Loading{1}', [dots]);
-
-		if (!spawnedPessy)
-		{
-			if (!transitioning && controls.ACCEPT)
-			{
-				shakeMult = 1;
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-				pressedTimes++;
-			}
-			shakeMult = Math.max(0, shakeMult - elapsed * 5);
-			logo.offset.x = Math.sin(shakeFl * Math.PI / 180) * shakeMult * 100;
-
-			if (pressedTimes >= 5)
-			{
-				FlxG.camera.fade(0xAAFFFFFF, 0.5, true);
-				logo.visible = false;
-				spawnedPessy = true;
-				stateChangeDelay = 5;
-				FlxG.sound.play(Paths.sound('secret'));
-
-				pessy = new FlxSprite(700, 140);
-				pessy.frames = Paths.getSparrowAtlas('loading_screen/pessy');
-				pessy.animation.addByPrefix('run', 'run', 24, true);
-				pessy.animation.addByPrefix('spin', 'spin', 24, true);
-				pessy.antialiasing = ClientPrefs.data.antialiasing;
-				pessy.flipX = (logo.offset.x > 0);
-				pessy.visible = false;
-
-				new FlxTimer().start(0.01, function(tmr:FlxTimer)
-				{
-					pessy.x = FlxG.width + 200;
-					pessy.velocity.x = -1100;
-					if (pessy.flipX)
-					{
-						pessy.x = -pessy.width - 200;
-						pessy.velocity.x *= -1;
-					}
-
-					pessy.visible = true;
-					pessy.animation.play('run', true);
-					#if ACHIEVEMENTS_ALLOWED Achievements.unlock('pessy_easter_egg'); #end
-
-					insert(members.indexOf(loadingText), pessy);
-				});
-			}
-		}
-		else if (!isSpinning && (pessy.flipX && pessy.x > FlxG.width) || (!pessy.flipX && pessy.x < -pessy.width))
-		{
-			isSpinning = true;
-			pessy.animation.play('spin', true);
-			pessy.flipX = false;
-			pessy.x = 500;
-			pessy.y = FlxG.height + 500;
-			pessy.velocity.x = 0;
-			FlxTween.tween(pessy, {y: 10}, 0.65, {ease: FlxEase.quadOut});
-		}
-		#end
 	}
 
 	#if HSCRIPT_ALLOWED
@@ -362,7 +307,10 @@ class LoadingState extends MusicBeatState
 		if (stopMusic && FlxG.sound.music != null)
 			FlxG.sound.music.stop();
 
-		FlxG.camera.visible = false;
+		#if HSCRIPT_ALLOWED
+		if (hscript != null)
+			FlxG.camera.visible = false;
+		#end
 		if (!gotError)
 			MusicBeatState.switchState(target);
 		transitioning = true;
@@ -421,6 +369,8 @@ class LoadingState extends MusicBeatState
 		#end
 
 		LoadingState.isIntrusive = intrusive;
+		if (intrusive)
+			FlxTransitionableState.skipNextTransIn = true;
 		_startPool();
 		loadNextDirectory();
 
@@ -514,6 +464,8 @@ class LoadingState extends MusicBeatState
 			if (Paths.fileExists('images/$customSkin.png', IMAGE))
 				noteSkin = customSkin;
 			imagesToPrepare.push(noteSkin);
+			if (noteSkin == Note.defaultNoteSkin && !PlayState.isPixelStage)
+				imagesToPrepare.push(objects.StrumNote.VSLICE_SKIN);
 			//
 
 			// LOAD NOTE SPLASH IMAGE
