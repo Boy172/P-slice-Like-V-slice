@@ -34,6 +34,7 @@
 	</config:android>
 
 	<haxedef name="LINC_LUA_RELATIVE_DYNAMIC_LIB" />
+	<haxedef name="FLX_PITCH" />
 
 	<app preloader="mikolka.vslice.FunkinPreloader" />
 	<set name="SWF_VERSION" value="11.8" />
