@@ -20,6 +20,7 @@ class StrumNote extends FlxSprite
 	public var noteVibrations:NoteVibrationsHandler = null;
 	public var holdActive:Bool = false;
 	var confirmHoldTimer:Float = -1;
+	var holdDone:Bool = false;
 	public var noteData:Int = 0;
 	public var baseAlpha:Float = 1;
 	public var baseScale:FlxPoint = FlxPoint.get(1, 1);
@@ -295,6 +296,7 @@ class StrumNote extends FlxSprite
 
 	public function vPlayStatic():Void
 	{
+		holdDone = false;
 		holdActive = false;
 		resetAnim = 0;
 		playStaticAnim();
@@ -303,6 +305,7 @@ class StrumNote extends FlxSprite
 
 	public function vPlayPress():Void
 	{
+		holdDone = false;
 		holdActive = false;
 		resetAnim = 0;
 		playPressAnim();
@@ -314,7 +317,9 @@ class StrumNote extends FlxSprite
 		playConfirmAnim();
 		setStatus(NoteStatus.confirm);
 		holdActive = hasTail;
-		if (!hasTail)
+		if (hasTail)
+			confirmHoldTimer = 0;
+		else
 			resetAnim = 0;
 	}
 
@@ -388,9 +393,14 @@ class StrumNote extends FlxSprite
 			if (resetAnim <= 0)
 			{
 				resetAnim = 0;
-				if (holdActive && player == 1 && noteVibrations != null)
-					noteVibrations.tryHoldNoteVibration(true);
-				if (held)
+				if (holdActive)
+				{
+					if (player == 1 && noteVibrations != null)
+						noteVibrations.tryHoldNoteVibration(true);
+					vPlayStatic();
+					holdDone = held;
+				}
+				else if (held)
 					vPlayPress();
 				else
 					vPlayStatic();
@@ -400,7 +410,10 @@ class StrumNote extends FlxSprite
 		if (holdActive)
 			vHoldConfirm();
 
-		if (held && currentAnimName() == 'static')
+		if (!held)
+			holdDone = false;
+
+		if (held && !holdDone && currentAnimName() == 'static')
 		{
 			playPressAnim();
 			setStatus(NoteStatus.pressed);

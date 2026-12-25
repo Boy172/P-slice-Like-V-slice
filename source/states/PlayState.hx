@@ -4902,7 +4902,8 @@ public function setOnHScript(variable:String, arg:Dynamic, exclusions:Array<Stri
 function sustainHoldTime(note:Note):Float
 {
 	var lastPiece:Bool = note.isSustainNote && note.parent != null && note.parent.tail.length > 0 && note.parent.tail[note.parent.tail.length - 1] == note;
-	return Conductor.stepCrochet * (lastPiece ? 1 : 1.25) / 1000 / playbackRate;
+	var early:Float = Math.max(0, note.strumTime - Conductor.songPosition);
+	return (Conductor.stepCrochet * (lastPiece ? 1 : 1.25) + early) / 1000 / playbackRate;
 }
 
 function strumPlayAnim(isDad:Bool, id:Int, time:Float, ?sustain:Bool = false, ?hasTail:Bool = false)
