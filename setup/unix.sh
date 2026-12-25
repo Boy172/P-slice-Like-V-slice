@@ -27,4 +27,5 @@ haxelib git linc_luajit https://github.com/superpowers04/linc_luajit 1906c4a96f6
 python3 setup/patch-flxanimate.py "$(haxelib libpath flxanimate)" || exit 1
 python3 setup/patch-openfl.py "$(haxelib libpath openfl)" || exit 1
 python3 setup/patch-flixel.py "$(haxelib libpath flixel)" || exit 1
+python3 setup/patch-hxvlc.py "$(haxelib libpath hxvlc)" || exit 1
 echo Finished!

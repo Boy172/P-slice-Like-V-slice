@@ -1,0 +1,121 @@
+name: Lime OpenGL
+
+on:
+  push:
+    branches:
+      - lime-bgfx
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lime-opengl
+  cancel-in-progress: false
+
+env:
+  HAXE_VERSION: 4.3.6
+  HXCPP_COMMIT: 65b851f749a10c1df34f2ef55836bdec67ee81c2
+  LIME_COMMIT: c5f07ea9b548ccac51d73ade3f4e4c02def4f830
+
+jobs:
+  opengl:
+    name: Quitar BGFX de Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Comprobar si ya esta hecho
+        id: state
+        shell: bash
+        run: |
+          if [ -f lime/.opengl-1 ]; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Descargar Lime
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          git clone https://github.com/FunkinCrew/lime.git "$RUNNER_TEMP/lime-build"
+          git -C "$RUNNER_TEMP/lime-build" checkout "$LIME_COMMIT"
+          git -C "$RUNNER_TEMP/lime-build" submodule update --init --recursive --depth 1 || git -C "$RUNNER_TEMP/lime-build" submodule update --init --recursive
+
+      - name: Preparar copia de compilacion
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/lime-build"
+          rm -rf ndll/Android
+          if [ -f project/lib/openal-files.xml ]; then
+            grep -q 'value="-std=c++20"' project/lib/openal-files.xml || sed -i 's#\(<compilerflag value="-Wno-switch" if="android" />\)#\1\n        <compilerflag value="-std=c++20" if="android || linux" />\n        <compilerflag value="/std:c++20" if="windows" />#' project/lib/openal-files.xml
+          fi
+          grep -q 'HXCPP_NO_CPP11' project/Build.xml || sed -i 's#\(<set name="HXCPP_CPP20" value="1" />\)#\1\n    <set name="HXCPP_NO_CPP11" value="1" />#' project/Build.xml
+
+      - name: Configurar NDK
+        if: steps.state.outputs.done != 'true'
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Configurar Haxe
+        if: steps.state.outputs.done != 'true'
+        uses: krdlab/setup-haxe@v1
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Instalar librerias de Haxe
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          echo "HAXEPATH=$HAXE_STD_PATH/.." >> $GITHUB_ENV
+          haxelib setup "$HOME/haxelib"
+          haxelib git hxcpp https://github.com/Psych-Slice/hxcpp.git $HXCPP_COMMIT --quiet
+          haxelib install format --quiet
+          haxelib install hxp --quiet
+          TOOLCHAIN="$HOME/haxelib/hxcpp/git/toolchain/android-toolchain-clang.xml"
+          sed -i 's#<cppflag value="-std=c++17" if="HXCPP_CPP17" />#<cppflag value="-std=c++20" />#' "$TOOLCHAIN"
+          grep -n 'std=c++20' "$TOOLCHAIN"
+
+      - name: Compilar nativos de Android sin BGFX
+        if: steps.state.outputs.done != 'true'
+        timeout-minutes: 90
+        shell: bash
+        run: |
+          haxelib dev lime "$RUNNER_TEMP/lime-build"
+          haxelib run lime config ANDROID_NDK_ROOT "${{ steps.ndk.outputs.ndk-path }}" -nocffi
+          haxelib run lime config ANDROID_SETUP true -nocffi
+          cd "$RUNNER_TEMP/lime-build"
+          haxelib run lime rebuild android -release -nocolor -nocffi -DLIME_OPENGL
+
+      - name: Sustituir nativos y activar OpenGL
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          NEW="$RUNNER_TEMP/lime-build/ndll/Android"
+          for f in liblime-64.so liblime-v7.so; do
+            test -f "$NEW/$f" || { echo "No se genero $f"; exit 1; }
+            grep -aq 'lime_gl_' "$NEW/$f" || { echo "$f no trae OpenGL"; exit 1; }
+            if grep -aq 'lime_bgfx_alloc__prime' "$NEW/$f"; then echo "$f todavia trae BGFX"; exit 1; fi
+          done
+          rm -rf lime/ndll/Android
+          cp -r "$NEW" lime/ndll/Android
+          sed -i 's#<!-- <define name="lime-opengles" if="mobile" /> -->#<define name="lime-opengles" if="android" />#' lime/include.xml
+          grep -n '<define name="lime-opengles" if="android" />' lime/include.xml || { echo "No se pudo activar OpenGL en include.xml"; exit 1; }
+          echo "$LIME_COMMIT" > lime/.opengl-1
+
+      - name: Guardar en la rama
+        if: steps.state.outputs.done != 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f lime/ndll/Android lime/include.xml lime/.opengl-1
+          git commit -m "Android sin BGFX: nativos de Lime con OpenGL"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

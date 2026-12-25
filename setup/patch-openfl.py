@@ -1,6 +1,24 @@
 import os
 import sys
 
+assets = os.path.join(sys.argv[1], "src", "openfl", "utils", "Assets.hx")
+
+if os.path.isfile(assets):
+    with open(assets, encoding="utf-8", newline="") as f:
+        a = f.read()
+    crlf = "\r\n" if "\r\n" in a else "\n"
+    a = a.replace("\r\n", "\n")
+    if "#if !lime_bgfx" in a:
+        print("openfl Assets ya esta parcheado")
+    else:
+        old = "\t\t\tbitmapData.getTexture(Lib.current.stage.context3D);\n\n\t\t\tbitmapData.__asset = true;"
+        new = "\t\t\t#if !lime_bgfx\n\t\t\tif (hardware)\n\t\t\t#end\n" + old
+        if a.count(old) != 1:
+            sys.exit("parche fallido en Assets.hx de openfl")
+        with open(assets, "w", encoding="utf-8", newline="") as f:
+            f.write(a.replace(old, new).replace("\n", crlf))
+        print("openfl Assets parcheado")
+
 p = os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "ShaderCConverter.hx")
 
 if not os.path.isfile(p):

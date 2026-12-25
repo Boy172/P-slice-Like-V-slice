@@ -74,6 +74,10 @@ jobs:
         shell: bash
         run: python3 setup/patch-flixel.py "$(haxelib libpath flixel)"
 
+      - name: Patch hxvlc texture
+        shell: bash
+        run: python3 setup/patch-hxvlc.py "$(haxelib libpath hxvlc)"
+
       - name: Restore existing build cache for faster compilation
         id: load-cache
         uses: actions/cache@v3
