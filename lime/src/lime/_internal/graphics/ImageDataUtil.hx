@@ -929,6 +929,29 @@ class ImageDataUtil
 
 		var format = image.buffer.format;
 		var length = Std.int(data.length / 4);
+
+		#if cpp
+		if (length > 0)
+		{
+			var pointer = cpp.Pointer.arrayElem(data.buffer.getData(), data.byteOffset);
+			untyped __cpp__("{
+				unsigned char* pixels = (unsigned char*){0};
+				int count = {1};
+				int alphaOffset = {2};
+				unsigned char* color = pixels + (alphaOffset == 0 ? 1 : 0);
+				unsigned char* alpha = pixels + alphaOffset;
+				for (int i = 0; i < count; i++, color += 4, alpha += 4)
+				{
+					unsigned int a = *alpha;
+					if (a == 0xFF) continue;
+					unsigned int factor = (a * 65536u + 254u) / 255u;
+					color[0] = (unsigned char)((color[0] * factor) >> 16);
+					color[1] = (unsigned char)((color[1] * factor) >> 16);
+					color[2] = (unsigned char)((color[2] * factor) >> 16);
+				}
+			}", pointer.raw, length, format == ARGB32 ? 0 : 3);
+		}
+		#else
 		var pixel:RGBA = 0;
 
 		for (i in 0...length)
@@ -936,6 +959,7 @@ class ImageDataUtil
 			pixel.readUInt8(data, i * 4, format, false);
 			pixel.writeUInt8(data, i * 4, format, true);
 		}
+		#end
 
 		image.buffer.premultiplied = true;
 		image.dirty = true;
@@ -1116,6 +1140,29 @@ class ImageDataUtil
 				a2 = 3;
 		}
 
+		#if cpp
+		if (length > 0)
+		{
+			var pointer = cpp.Pointer.arrayElem(data.buffer.getData(), data.byteOffset);
+			untyped __cpp__("{
+				unsigned char* pixel = (unsigned char*){0};
+				int count = {1};
+				int fromR = {2}, fromG = {3}, fromB = {4}, fromA = {5};
+				int toR = {6}, toG = {7}, toB = {8}, toA = {9};
+				for (int i = 0; i < count; i++, pixel += 4)
+				{
+					unsigned char red = pixel[fromR];
+					unsigned char green = pixel[fromG];
+					unsigned char blue = pixel[fromB];
+					unsigned char alpha = pixel[fromA];
+					pixel[toR] = red;
+					pixel[toG] = green;
+					pixel[toB] = blue;
+					pixel[toA] = alpha;
+				}
+			}", pointer.raw, length, r1, g1, b1, a1, r2, g2, b2, a2);
+		}
+		#else
 		for (i in 0...length)
 		{
 			index = i * 4;
@@ -1130,6 +1177,7 @@ class ImageDataUtil
 			data[index + b2] = b;
 			data[index + a2] = a;
 		}
+		#end
 
 		image.buffer.format = format;
 		image.dirty = true;
