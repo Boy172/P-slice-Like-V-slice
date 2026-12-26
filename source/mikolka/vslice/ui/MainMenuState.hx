@@ -131,7 +131,7 @@ class MainMenuState extends MusicBeatState
 			uiStateMachine.transition(Interacting);
 		});
 
-		var names:Array<String> = ['story_mode', 'freeplay'];
+		var names:Array<String> = ['story_mode', 'freeplay', 'merch'];
 		if (!touchMode)
 			names.push('options');
 		names.push('credits');
@@ -161,15 +161,11 @@ class MainMenuState extends MusicBeatState
 
 		resetCamStuff();
 
-		var psychVer:FlxText = new FlxText(0, FlxG.height - 18, FlxG.width, "Psych Engine " + psychEngineVersion, 12);
-		var fnfVer:FlxText = new FlxText(0, FlxG.height - 18, FlxG.width, 'v${funkinVersion} (P-slice ${pSliceVersion})', 12);
+		var fnfVer:FlxText = new FlxText(0, FlxG.height - 18, FlxG.width, 'v${funkinVersion}', 12);
 
-		psychVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		fnfVer.setFormat(Paths.font("vcr.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 
-		psychVer.scrollFactor.set();
 		fnfVer.scrollFactor.set();
-		add(psychVer);
 		add(fnfVer);
 
 		#if ACHIEVEMENTS_ALLOWED
@@ -189,6 +185,7 @@ class MainMenuState extends MusicBeatState
 
 			#if TOUCH_CONTROLS_ALLOWED
 			backButton = new FunkinBackButton(FlxG.width - 230, FlxG.height - 200, goBack, 1.0);
+			backButton.allowPadStyle = false;
 			backButton.onConfirmStart.add(() -> uiStateMachine.transition(Interacting));
 			add(backButton);
 
@@ -229,6 +226,9 @@ class MainMenuState extends MusicBeatState
 				startExitState(() -> MusicBeatState.switchState(new StoryMenuState()));
 			case 'freeplay':
 				openFreeplay();
+			case 'merch':
+				CoolUtil.browserLoad('https://needlejuicerecords.com/en-ca/pages/friday-night-funkin');
+				uiStateMachine.transition(Idle);
 			case 'credits':
 				startExitState(() -> MusicBeatState.switchState(new CreditsState()));
 			case 'options':

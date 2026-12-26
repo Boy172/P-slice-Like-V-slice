@@ -94,8 +94,11 @@ class TitleState extends MusicBeatState
 		#end
 
 		persistentUpdate = true;
-		if (!initialized && FlxG.sound.music == null)
+		if (!initialized)
+		{
 			FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
+			FlxG.sound.music.fadeIn(4, 0, 0.7);
+		}
 
 		var cutout_size = MobileScaleMode.gameCutoutSize.x / 2.5;
 		loadJsonData();
@@ -133,25 +136,7 @@ class TitleState extends MusicBeatState
 			gfDance.animation.play('idle');
 		}
 
-		var animFrames:Array<FlxFrame> = [];
-		titleText = new FlxSprite(enterPosition.x+cutout_size, enterPosition.y);
-		titleText.frames = Paths.getSparrowAtlas('titleEnter');
-		@:privateAccess
-		{
-			titleText.animation.findByPrefix(animFrames, "ENTER IDLE");
-			titleText.animation.findByPrefix(animFrames, "ENTER FREEZE");
-		}
-
-		if (newTitle = animFrames.length > 0)
-		{
-			titleText.animation.addByPrefix('idle', "ENTER IDLE", 24);
-			titleText.animation.addByPrefix('press', VsliceOptions.FLASHBANG ? "ENTER PRESSED" : "ENTER FREEZE", 24);
-		}
-		else
-		{
-			titleText.animation.addByPrefix('idle', "Press Enter to Begin", 24);
-			titleText.animation.addByPrefix('press', "ENTER PRESSED", 24);
-		}
+		titleText = modHasTitleText() ? createModTitleText(cutout_size) : createTitleText();
 		titleText.animation.play('idle');
 		titleText.updateHitbox();
 
@@ -166,9 +151,9 @@ class TitleState extends MusicBeatState
 		logo.antialiasing = VsliceOptions.ANTIALIASING;
 		logo.screenCenter();
 
+		add(logoBl);
 		add(gfDance);
-		add(logoBl); // FNF Logo
-		add(titleText); // "Press Enter to Begin" text
+		add(titleText);
 
 		if (initialized)
 			skipIntro();
@@ -179,6 +164,53 @@ class TitleState extends MusicBeatState
 		}
 
 		// credGroup.add(credTextShit);
+	}
+
+	function modHasTitleText():Bool
+	{
+		#if MODS_ALLOWED
+		return NativeFileSystem.exists(Paths.modsXml('titleEnter'));
+		#else
+		return false;
+		#end
+	}
+
+	function createModTitleText(cutout:Float):FlxSprite
+	{
+		var animFrames:Array<FlxFrame> = [];
+		var text:FlxSprite = new FlxSprite(enterPosition.x + cutout, enterPosition.y);
+		text.frames = Paths.getSparrowAtlas('titleEnter');
+		@:privateAccess
+		{
+			text.animation.findByPrefix(animFrames, "ENTER IDLE");
+			text.animation.findByPrefix(animFrames, "ENTER FREEZE");
+		}
+
+		if (newTitle = animFrames.length > 0)
+		{
+			text.animation.addByPrefix('idle', "ENTER IDLE", 24);
+			text.animation.addByPrefix('press', VsliceOptions.FLASHBANG ? "ENTER PRESSED" : "ENTER FREEZE", 24);
+		}
+		else
+		{
+			text.animation.addByPrefix('idle', "Press Enter to Begin", 24);
+			text.animation.addByPrefix('press', "ENTER PRESSED", 24);
+		}
+		return text;
+	}
+
+	function createTitleText():FlxSprite
+	{
+		var key:String = #if mobile 'titleScreenText' #else 'titleScreenTextDesktop' #end;
+		var text:animate.FlxAnimate = new animate.FlxAnimate((#if mobile 50 #else 100 #end) + MobileScaleMode.gameCutoutSize.x / 2, FlxG.height * 0.8);
+		var dir:String = Paths.getPath('images/$key');
+		text.frames = animate.FlxAnimateFrames.fromAnimate(NativeFileSystem.getContent('$dir/Animation.json'), [
+			{source: Paths.image('$key/spritemap1'), json: NativeFileSystem.getContent('$dir/spritemap1.json')}
+		], null, 'title/$key', true);
+		text.antialiasing = VsliceOptions.ANTIALIASING;
+		text.anim.addByFrameLabel('idle', 'Idle', 24);
+		text.anim.addByFrameLabel('press', VsliceOptions.FLASHBANG ? 'Confirm' : 'Idle', 24);
+		return text;
 	}
 
 	// JSON data
@@ -276,6 +308,7 @@ class TitleState extends MusicBeatState
 	}
 
 	var transitioning:Bool = false;
+	var skipTransition:Bool = false;
 
 	private static var playJingle:Bool = false;
 
@@ -322,6 +355,7 @@ class TitleState extends MusicBeatState
 
 		if (enterTimer != null && pressedEnter)
 		{
+			skipTransition = true;
 			enterTimer.cancel();
 			enterTimer.onComplete(enterTimer);
 			enterTimer = null;
@@ -364,14 +398,18 @@ class TitleState extends MusicBeatState
 				transitioning = true;
 				// FlxG.sound.music.stop();
 
-				enterTimer = new FlxTimer().start(1, function(tmr:FlxTimer)
+				#if !LEGACY_PSYCH
+				HapticUtil.vibrate(0.1, 0.5, 0.5);
+				#end
+
+				enterTimer = new FlxTimer().start(2, function(tmr:FlxTimer)
 				{
 					if (cheatActive)
 					{
 						FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
 						FlxG.sound.music.fadeIn(4, 0, 0.7);
 					}
-					FlxTransitionableState.skipNextTransIn = true;
+					FlxTransitionableState.skipNextTransIn = skipTransition;
 					MusicBeatState.switchState(new MainMenuState());
 
 					closedState = true;
@@ -457,8 +495,6 @@ class TitleState extends MusicBeatState
 		super.update(elapsed);
 	}
 
-	private var sickBeats:Int = 0; // Basically curBeat but won't be skipped if you hold the tab or resize the screen
-
 	// Did we close this already???
 	public static var closedState:Bool = false;
 
@@ -487,22 +523,8 @@ class TitleState extends MusicBeatState
 		if (cheatActive && this.curBeat % 2 == 0 && swagShader != null)
 			swagShader.hue += 0.125;
 
-		if (!closedState)
-		{
-			sickBeats++;
-			switch (sickBeats)
-			{
-				case 1:
-					// FlxG.sound.music.stop();
-					FlxG.sound.playMusic(Paths.music('freakyMenu'), 0);
-					#if VIDEOS_ALLOWED
-					FlxG.sound.music.onComplete = moveToAttract;
-					#end
-					FlxG.sound.music.fadeIn(4, 0, 0.7);
-				case 17:
-					skipIntro();
-			}
-		}
+		if (!skippedIntro && curBeat >= 16)
+			skipIntro();
 	}
 
 	var skippedIntro:Bool = false;
@@ -574,7 +596,7 @@ class TitleState extends MusicBeatState
 			#end // Default! Edit this one!!
 			{
 				closeSubState();
-				FlxG.camera.flash(FlxColor.WHITE, 4);
+				FlxG.camera.flash(FlxColor.WHITE, 1);
 
 				var easteregg:String = FlxG.save.data.psychDevsEasterEgg;
 				if (easteregg == null)

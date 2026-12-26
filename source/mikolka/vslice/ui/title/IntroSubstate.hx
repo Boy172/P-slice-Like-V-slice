@@ -2,18 +2,15 @@ package mikolka.vslice.ui.title;
 
 import mikolka.compatibility.VsliceOptions;
 import flixel.group.FlxGroup;
+import mikolka.funkin.AtlasText;
 
 class IntroSubstate extends MusicBeatSubstate
 {
-    var credGroup:FlxGroup = new FlxGroup();
 	var textGroup:FlxGroup = new FlxGroup();
 	var blackScreen:FlxSprite;
-	var credTextShit:Alphabet;
 	var ngSpr:FlxSprite;
 
     var curWacky:Array<String> = [];
-
-	var wackyImage:FlxSprite;
     public function new() {
         super();
         curWacky = FlxG.random.getObject(getIntroTextShit()); 
@@ -23,11 +20,6 @@ class IntroSubstate extends MusicBeatSubstate
         blackScreen = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
 		blackScreen.scale.set(FlxG.width, FlxG.height);
 		blackScreen.updateHitbox();
-		credGroup.add(blackScreen);
-
-		credTextShit = new Alphabet(0, 0, "", true);
-		credTextShit.screenCenter();
-		credTextShit.visible = false;
 
 		ngSpr = new FlxSprite(0, FlxG.height * 0.52);
 
@@ -50,91 +42,83 @@ class IntroSubstate extends MusicBeatSubstate
 		}
 		ngSpr.updateHitbox();
 		ngSpr.screenCenter(X);
-		ngSpr.antialiasing = VsliceOptions.FLASHBANG;
+		ngSpr.antialiasing = VsliceOptions.ANTIALIASING;
 		ngSpr.visible = false;
 
-        add(credGroup);
+		add(blackScreen);
 		add(ngSpr);
+		add(textGroup);
     }
 
-	private var sickBeats:Int = 0; // Basically curBeat but won't be skipped if you hold the tab or resize the screen
+	private var introBeat:Int = 0;
+
 	override function beatHit()
 	{
 		super.beatHit();
-		sickBeats++;
-		switch (sickBeats)
+		while (introBeat < curBeat)
 		{
-
-			case 2:
-				createCoolText(['Funkin Crew Inc', 'Shadow Mario', 'mikolka9144']);
-			case 4:
-				addMoreText('present');
-			case 5:
-				deleteCoolText();
-			case 6:
-				createCoolText(['Not associated', 'with'], -40);
-			case 8:
-				addMoreText('newgrounds', -40);
-				ngSpr.visible = true;
-			case 9:
-				deleteCoolText();
-				ngSpr.visible = false;
-			case 10:
-				createCoolText([curWacky[0]]);
-			case 12:
-				addMoreText(curWacky[1]);
-			case 13:
-				deleteCoolText();
-			case 14:
-				addMoreText('Friday');
-			case 15:
-				addMoreText('Night');
-			case 16:
-				addMoreText('Funkin'); // credTextShit.text += '\nFunkin';
-
-
-		}
-	}
-
-	function createCoolText(textArray:Array<String>, ?offset:Float = 0)
-	{
-		for (i in 0...textArray.length)
-		{
-			#if !LEGACY_PSYCH
-			HapticUtil.vibrate(0, Constants.DEFAULT_VIBRATION_DURATION);
-			#end
-
-			var money:Alphabet = new Alphabet(0, 0, textArray[i], true);
-			money.screenCenter(X);
-			money.y += (i * 60) + 200 + offset;
-
-			if (credGroup != null && textGroup != null)
+			introBeat++;
+			switch (introBeat)
 			{
-				credGroup.add(money);
-				textGroup.add(money);
+				case 1:
+					createCoolText(['The', 'Funkin Crew Inc']);
+				case 3:
+					addMoreText('presents');
+				case 4:
+					deleteCoolText();
+				case 5:
+					createCoolText(['In association', 'with']);
+				case 7:
+					addMoreText('newgrounds');
+					ngSpr.visible = true;
+				case 8:
+					deleteCoolText();
+					ngSpr.visible = false;
+				case 9:
+					createCoolText([curWacky[0]]);
+				case 11:
+					addMoreText(curWacky[1]);
+				case 12:
+					deleteCoolText();
+				case 13:
+					addMoreText('Friday');
+				case 14:
+					addMoreText(curWacky[0] == 'trending' ? 'Nigth' : 'Night');
+				case 15:
+					addMoreText('Funkin');
 			}
 		}
 	}
 
-	function addMoreText(text:String, ?offset:Float = 0)
+	function createCoolText(textArray:Array<String>)
 	{
-		if (textGroup != null && credGroup != null)
-		{
-			var coolText:Alphabet = new Alphabet(0, 0, text, true);
-			coolText.screenCenter(X);
-			coolText.y += (textGroup.length * 60) + 200 + offset;
-			credGroup.add(coolText);
-			textGroup.add(coolText);
-		}
+		for (i in 0...textArray.length)
+			addLine(textArray[i], (i * 60) + 200);
+	}
+
+	function addMoreText(text:String)
+	{
+		#if !LEGACY_PSYCH
+		HapticUtil.vibrate();
+		#end
+		addLine(text, (textGroup.length * 60) + 200);
+	}
+
+	function addLine(text:String, y:Float)
+	{
+		if (text == null)
+			return;
+
+		var line:AtlasText = new AtlasText(0, 0, text.trim(), AtlasFont.BOLD);
+		line.screenCenter(X);
+		line.y += y;
+		textGroup.add(line);
 	}
 
 	function deleteCoolText()
 	{
 		while (textGroup.members.length > 0)
-		{
-			credGroup.remove(textGroup.members[0], true);
-			textGroup.remove(textGroup.members[0], true);
-		}
+			textGroup.remove(textGroup.members[0], true).destroy();
 	}
 
 	function getIntroTextShit():Array<Array<String>>
@@ -147,7 +131,7 @@ class IntroSubstate extends MusicBeatSubstate
 		#end
 		var swagGoodArray:Array<Array<String>> = [];
 
-		for (i in firstArray)
+		for (i in firstArray.filter(line -> line.trim() != ''))
 		{
 			swagGoodArray.push(i.split('--'));
 		}
