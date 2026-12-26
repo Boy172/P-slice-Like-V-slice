@@ -208,31 +208,24 @@ class Hitbox extends MobileInputManager
 			return;
 		}
 
-		var centers:Array<Float> = [];
-		for (i in 0...4)
-		{
-			var strum:StrumNote = game.playerStrums.members[i];
-			centers.push(strum.x + strum.width / 2);
-		}
-
-		var strum0:StrumNote = game.playerStrums.members[0];
-		var top:Float = strum0.y + strum0.height / 2 - 80.5 - 220;
-		top = Math.max(top, minY);
-		var zoneH:Int = Std.int(Math.max(1, maxY - top));
-
-		var edges:Array<Float> = [centers[0] - (centers[1] - centers[0]) / 2];
-		for (i in 1...4)
-			edges.push((centers[i - 1] + centers[i]) / 2);
-		edges.push(centers[3] + (centers[3] - centers[2]) / 2);
+		final amp:Float = (FlxG.width / FlxG.height) / (FlxG.initialWidth / FlxG.initialHeight);
+		final ratio:Float = FlxG.height / FlxG.width;
+		final spacing:Float = 112 * (ratio * 2.8 * amp) * (ratio * 1.95 * amp);
+		final zoneW:Float = spacing * 1.18;
+		final styleOffsetY:Float = PlayState.isPixelStage ? 32 : 0;
 
 		for (i in 0...4)
 		{
 			var zone:TouchButton = arrowZones[i];
-			var zw:Int = Std.int(Math.max(1, edges[i + 1] - edges[i]));
-			zone.x = edges[i];
+			var strum:StrumNote = game.playerStrums.members[i];
+			final centerX:Float = strum.x + strum.width / 2 - 3.65;
+			final top:Float = Math.max(strum.y + strum.height / 2 - 80.5 - styleOffsetY - 220, minY);
+			final zoneH:Float = Math.max(1, maxY - top);
+
+			zone.x = centerX - zoneW / 2;
 			zone.y = top;
-			refreshZoneGraphics(i, zw, zoneH);
-			zone.width = edges[i + 1] - edges[i];
+			refreshZoneGraphics(i, Std.int(zoneW), Std.int(zoneH));
+			zone.width = zoneW;
 			zone.height = zoneH;
 		}
 	}
