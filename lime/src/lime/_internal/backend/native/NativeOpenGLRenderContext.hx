@@ -2685,8 +2685,23 @@ class NativeOpenGLRenderContext
 	public function shaderSource(shader:GLShader, source:String):Void
 	{
 		#if (lime_cffi && (lime_opengl || lime_opengles) && !macro)
-		NativeCFFI.lime_gl_shader_source(__getObjectID(shader), source);
+		NativeCFFI.lime_gl_shader_source(__getObjectID(shader), __toAsciiSource(source));
 		#end
+	}
+
+	private function __toAsciiSource(source:String):String
+	{
+		if (source == null) return source;
+
+		var buffer = new StringBuf();
+
+		for (i in 0...source.length)
+		{
+			var code = StringTools.fastCodeAt(source, i);
+			buffer.addChar(code > 127 ? 32 : code);
+		}
+
+		return buffer.toString();
 	}
 
 	public function stencilFunc(func:Int, ref:Int, mask:Int):Void

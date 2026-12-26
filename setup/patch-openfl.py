@@ -19,6 +19,131 @@ if os.path.isfile(assets):
             f.write(a.replace(old, new).replace("\n", crlf))
         print("openfl Assets parcheado")
 
+def patchFile(path, marker, pairs):
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    crlf = "\r\n" if "\r\n" in text else "\n"
+    text = text.replace("\r\n", "\n")
+    name = os.path.basename(path)
+    if marker in text:
+        print(name + " ya esta parcheado")
+        return
+    for old, new in pairs:
+        if text.count(old) != 1:
+            sys.exit("parche fallido en " + name + ": " + old)
+        text = text.replace(old, new)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text.replace("\n", crlf))
+    print(name + " parcheado")
+
+
+patchFile(os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "GLSL3Converter.hx"), "collectUserNames", [
+    ("""		final edits:Array<SourceEdit> = [];
+
+		for (token in tokenize(source))
+		{
+			if (token.type != IDENTIFIER && token.type != FIELD_SELECTION) continue;
+""", """		final edits:Array<SourceEdit> = [];
+		final userNames:Map<String, Bool> = collectUserNames(source);
+
+		for (token in tokenize(source))
+		{
+			if (token.type == PREPROCESSOR_DIRECTIVE)
+			{
+				final renamed:String = renameDirectiveNames(token.data, userNames, interfaceNames);
+				if (renamed != token.data) edits.push(createEdit(token, renamed));
+				continue;
+			}
+
+			if (token.type != IDENTIFIER && token.type != FIELD_SELECTION) continue;
+"""),
+    ("""	function collectInterfaceNames(source:String):Map<String, Bool>
+""", """	function collectUserNames(source:String):Map<String, Bool>
+	{
+		final names:Map<String, Bool> = new Map<String, Bool>();
+		final define:EReg = ~/^\\s*#\\s*define\\s+([A-Za-z_][A-Za-z0-9_]*)/;
+		final type:EReg = ~/^(void|float|int|bool|[ib]?vec[234]|mat[234])$/;
+		var previous:String = "";
+
+		for (token in tokenize(source))
+		{
+			if (token.type == PREPROCESSOR_DIRECTIVE)
+			{
+				if (define.match(token.data) && RESERVED_NAMES.exists(define.matched(1))) names.set(define.matched(1), true);
+				continue;
+			}
+
+			if (RESERVED_NAMES.exists(token.data) && type.match(previous)) names.set(token.data, true);
+			previous = token.data;
+		}
+
+		return names;
+	}
+
+	function renameDirectiveNames(directive:String, userNames:Map<String, Bool>, interfaceNames:Map<String, Bool>):String
+	{
+		if (!~/^\\s*#\\s*(define|undef|if|ifdef|ifndef|elif)\\b/.match(directive)) return directive;
+
+		return ~/\\b[A-Za-z_][A-Za-z0-9_]*\\b/g.map(directive, function(match:EReg):String
+		{
+			final name:String = match.matched(0);
+
+			if (!userNames.exists(name) || interfaceNames.exists(name)) return name;
+
+			return name + "_";
+		});
+	}
+
+	function collectInterfaceNames(source:String):Map<String, Bool>
+"""),
+])
+
+patchFile(os.path.join(sys.argv[1], "src", "openfl", "display", "Shader.hx"), "__uploadFallback", [
+    ("""						catch (e:Dynamic)
+						{
+							Lib.current.stage.__handleError(e);
+						}
+""", """						catch (e:Dynamic)
+						{
+							__uploadFallback(e);
+						}
+"""),
+    ("""	@:noCompletion private function __initGL():Void
+""", """	@:noCompletion private function __uploadFallback(error:Dynamic):Void
+	{
+		lime.utils.Log.println(Std.string(error));
+
+		#if sys
+		try
+		{
+			if (!sys.FileSystem.exists("./logs")) sys.FileSystem.createDirectory("./logs");
+			sys.io.File.saveContent("./logs/shader_fallback_" + Std.int(Date.now().getTime() / 1000) + ".txt", Std.string(error));
+		}
+		catch (e:Dynamic) {}
+		#end
+
+		try
+		{
+			var alpha:Bool = glVertexSource.indexOf("openfl_Alphav") > -1;
+			var fragment:String = __buildSourcePrefix(true)
+				+ (alpha ? "varying float openfl_Alphav;\\n" : "")
+				+ "varying vec2 openfl_TextureCoordv;\\nuniform sampler2D bitmap;\\n"
+				+ "void main() { gl_FragColor = texture2D(bitmap, openfl_TextureCoordv)" + (alpha ? " * openfl_Alphav" : "") + "; }\\n";
+
+			program.uploadSources(__buildSourcePrefix(false) + glVertexSource, fragment);
+		}
+		catch (e:Dynamic)
+		{
+			Lib.current.stage.__handleError(error);
+		}
+	}
+
+	@:noCompletion private function __initGL():Void
+"""),
+])
+
 p = os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "ShaderCConverter.hx")
 
 if not os.path.isfile(p):
