@@ -86,7 +86,7 @@ class NoteOffsetState extends MusicBeatState
 		rating = new FlxSprite().loadGraphic(Paths.image('sick'));
 		rating.cameras = [camHUD];
 		rating.antialiasing = ClientPrefs.data.antialiasing;
-		rating.setGraphicSize(Std.int(rating.width * 0.7));
+		rating.scale.set(0.65, 0.65);
 		rating.updateHitbox();
 		
 		add(rating);
@@ -104,10 +104,10 @@ class NoteOffsetState extends MusicBeatState
 		var daLoop:Int = 0;
 		for (i in seperatedScore)
 		{
-			var numScore:FlxSprite = new FlxSprite(43 * daLoop).loadGraphic(Paths.image('num' + i));
+			var numScore:FlxSprite = new FlxSprite(36 * daLoop).loadGraphic(Paths.image('num' + i));
 			numScore.cameras = [camHUD];
 			numScore.antialiasing = ClientPrefs.data.antialiasing;
-			numScore.setGraphicSize(Std.int(numScore.width * 0.5));
+			numScore.scale.set(0.45, 0.45);
 			numScore.updateHitbox();
 			comboNums.add(numScore);
 			daLoop++;
@@ -476,13 +476,11 @@ class NoteOffsetState extends MusicBeatState
 
 	function repositionCombo()
 	{
-		rating.screenCenter();
-		rating.x = coolText.x - 40 + ClientPrefs.data.comboOffset[0];
-		rating.y -= 60 + ClientPrefs.data.comboOffset[1];
+		rating.x = FlxG.width * 0.474 - rating.width / 2 + ClientPrefs.data.comboOffset[0];
+		rating.y = FlxG.height * 0.45 - 60 - rating.height / 2 - ClientPrefs.data.comboOffset[1];
 
-		comboNums.screenCenter();
-		comboNums.x = coolText.x - 90 + ClientPrefs.data.comboOffset[2];
-		comboNums.y += 80 - ClientPrefs.data.comboOffset[3];
+		comboNums.x = FlxG.width * 0.507 - 36 * 3 - 65 + ClientPrefs.data.comboOffset[2];
+		comboNums.y = FlxG.height * 0.44 - ClientPrefs.data.comboOffset[3];
 		reloadTexts();
 	}
 

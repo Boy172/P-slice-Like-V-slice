@@ -539,8 +539,8 @@ class PlayState extends MusicBeatState
 		uiGroup = new FlxSpriteGroup();
 		comboGroup = new FlxSpriteGroup();
 		noteGroup = new FlxTypedGroup<FlxBasic>();
-		add(comboGroup);
 		add(uiGroup);
+		add(comboGroup);
 		add(noteGroup);
 
 		Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
@@ -3647,11 +3647,10 @@ private function popUpScore(note:Note = null):Void
 	{
 		var rating:FlxSprite = new FlxSprite();
 		rating.loadGraphic(popUpGraphic(uiPrefix + daRating.image + uiPostfix));
-		if (!PlayState.isPixelStage)
-			rating.setGraphicSize(Std.int(rating.width * 0.7));
-		else
-			rating.setGraphicSize(Std.int(rating.width * daPixelZoom * 0.85));
+		final ratingScale:Float = PlayState.isPixelStage ? daPixelZoom * 0.7 : 0.65;
+		rating.scale.set(ratingScale, ratingScale);
 		rating.updateHitbox();
+		rating.pixelPerfectRender = rating.pixelPerfectPosition = PlayState.isPixelStage;
 		rating.x = FlxG.width * 0.474 - rating.width / 2 + ClientPrefs.data.comboOffset[0];
 		rating.y = FlxG.height * 0.45 - 60 - rating.height / 2 - ClientPrefs.data.comboOffset[1];
 		rating.acceleration.y = 550 * playbackRate * playbackRate;
@@ -3667,7 +3666,8 @@ private function popUpScore(note:Note = null):Void
 				comboGroup.remove(rating, true);
 				rating.destroy();
 			},
-			startDelay: Conductor.crochet * 0.001 / playbackRate
+			startDelay: Conductor.crochet * 0.001 / playbackRate,
+			ease: popUpFadeEase()
 		});
 
 		if (isComboBreak)
@@ -3678,6 +3678,11 @@ private function popUpScore(note:Note = null):Void
 		else if (combo >= 10)
 			displayComboNumbers(combo);
 	}
+}
+
+function popUpFadeEase():EaseFunction
+{
+	return PlayState.isPixelStage ? (t:Float) -> Math.floor(t * 2) / 2 : null;
 }
 
 function displayComboNumbers(value:Int):Void
@@ -3710,12 +3715,11 @@ function displayComboNumbers(value:Int):Void
 	for (digit in digits)
 	{
 		var numScore:FlxSprite = new FlxSprite().loadGraphic(popUpGraphic(uiPrefix + 'num' + digit + uiPostfix));
-		if (!PlayState.isPixelStage)
-			numScore.setGraphicSize(Std.int(numScore.width * 0.4));
-		else
-			numScore.setGraphicSize(Std.int(numScore.width * daPixelZoom));
+		final numScale:Float = PlayState.isPixelStage ? daPixelZoom * 0.7 : 0.45;
+		numScore.scale.set(numScale, numScale);
 		numScore.updateHitbox();
-		numScore.x = FlxG.width * 0.507 - 42 * daLoop - 65 + ClientPrefs.data.comboOffset[2];
+		numScore.pixelPerfectRender = numScore.pixelPerfectPosition = PlayState.isPixelStage;
+		numScore.x = FlxG.width * 0.507 - 36 * daLoop - 65 + ClientPrefs.data.comboOffset[2];
 		numScore.y = FlxG.height * 0.44 - ClientPrefs.data.comboOffset[3];
 		numScore.acceleration.y = FlxG.random.int(250, 300) * playbackRate * playbackRate;
 		numScore.velocity.y -= FlxG.random.int(130, 150) * playbackRate;
@@ -3729,7 +3733,8 @@ function displayComboNumbers(value:Int):Void
 				comboGroup.remove(numScore, true);
 				numScore.destroy();
 			},
-			startDelay: Conductor.crochet * 0.002 / playbackRate
+			startDelay: Conductor.crochet * 0.002 / playbackRate,
+			ease: popUpFadeEase()
 		});
 		daLoop++;
 	}
