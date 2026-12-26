@@ -144,6 +144,92 @@ patchFile(os.path.join(sys.argv[1], "src", "openfl", "display", "Shader.hx"), "_
 """),
 ])
 
+display = os.path.join(sys.argv[1], "src", "openfl", "display")
+
+patchFile(os.path.join(display, "Context3DRenderer.hx"), "__framebufferFetch", [
+    ("""	@:noCompletion private static var __standardDerivativesSupported:Null<Bool>;
+""", """	@:noCompletion private static var __standardDerivativesSupported:Null<Bool>;
+	@:noCompletion private static var __framebufferFetch:String;
+"""),
+    ("""			default:
+				__blendRenderTargetBitmap = __resizeBlendBitmap(__blendRenderTargetBitmap, width, height);
+""", """			default:
+				if (__currentShader != null && __currentShader.__readsFramebuffer)
+				{
+					__setBlendTransform(0, 0, 0, 0);
+					__setBlendTransformMerge(0, 0, 0, 0);
+					__blendSourceMerge = null;
+					__blendSource = null;
+					return;
+				}
+
+				__blendRenderTargetBitmap = __resizeBlendBitmap(__blendRenderTargetBitmap, width, height);
+"""),
+])
+
+patchFile(os.path.join(display, "OpenGLRenderer.hx"), "__framebufferFetch", [
+    ("""		if (__drawBuffersEXT == null)
+""", """		if (Context3DRenderer.__framebufferFetch == null && parent.__context.type == OPENGLES)
+		{
+			if (exts.contains("EXT_shader_framebuffer_fetch")) Context3DRenderer.__framebufferFetch = "EXT";
+			else if (exts.contains("ARM_shader_framebuffer_fetch")) Context3DRenderer.__framebufferFetch = "ARM";
+		}
+		if (__drawBuffersEXT == null)
+"""),
+])
+
+patchFile(os.path.join(display, "Shader.hx"), "__framebufferFetchSource", [
+    ("""	@:noCompletion private function __initGL():Void
+""", """	@:noCompletion private static var __framebufferFetchFailed:Map<String, Bool> = new Map();
+	@:noCompletion private var __readsFramebuffer:Bool;
+
+	@:noCompletion private function __framebufferFetchSource(vertex:String, fragment:String):String
+	{
+		final name:String = Context3DRenderer.__framebufferFetch;
+		if (name == null || __glVersion != "100" || __framebufferFetchFailed.exists(vertex + fragment) || __needsGLES3Source(fragment)) return null;
+
+		final line:String = "vec4 bg = texture2D(openfl_BlendBitmap, blendCoord);";
+		if (fragment.indexOf(line) == -1) return null;
+
+		final cut:Int = fragment.indexOf("\\n") + 1;
+		final color:String = name == "ARM" ? "gl_LastFragColorARM" : "gl_LastFragData[0]";
+		final source:String = fragment.substr(0, cut) + "#extension GL_" + name + "_shader_framebuffer_fetch : require\\n" + fragment.substr(cut);
+		return StringTools.replace(source, line,
+			"vec4 bg; if (openfl_BlendBitmapTransform.x == 0.0) bg = " + color + "; else bg = texture2D(openfl_BlendBitmap, blendCoord);");
+	}
+
+	@:noCompletion private function __initGL():Void
+"""),
+    ("""			var id = vertex + fragment;
+""", """			final fetchFragment:String = __context.isBGFX || __processOnly ? null : __framebufferFetchSource(vertex, fragment);
+			__readsFramebuffer = fetchFragment != null;
+
+			var id = vertex + (fetchFragment != null ? fetchFragment : fragment);
+"""),
+    ("""					program = __context.createProgram(GLSL);
+
+					if (Lib.current.stage.__uncaughtErrorEvents.__enabled)
+""", """					program = __context.createProgram(GLSL);
+
+					if (fetchFragment != null)
+					{
+						try
+						{
+							program.uploadSources(vertex, fetchFragment);
+						}
+						catch (e:Dynamic)
+						{
+							lime.utils.Log.println(Std.string(e));
+							__framebufferFetchFailed.set(vertex + fragment, true);
+							program = null;
+							__initGL();
+							return;
+						}
+					}
+					else if (Lib.current.stage.__uncaughtErrorEvents.__enabled)
+"""),
+])
+
 p = os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "ShaderCConverter.hx")
 
 if not os.path.isfile(p):
