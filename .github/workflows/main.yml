@@ -32,7 +32,7 @@ jobs:
             buildArgs: "android"
             cacheLibrariesPath: P-Slice.1.0.mobile-cache-bgfx2
             artifactName: P-Slice.1.0.android
-            cachePath: P-Slice.1.0.build-android-bgfx2
+            cachePath: P-Slice.1.0.build-android-bgfx3
             artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
 
     uses: ./.github/workflows/build.yml

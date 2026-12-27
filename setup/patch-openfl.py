@@ -39,6 +39,13 @@ def patchFile(path, marker, pairs):
     print(name + " parcheado")
 
 
+patchFile(os.path.join(sys.argv[1], "src", "openfl", "display", "Shader.hx"), "fragment += glFragmentSource;", [
+    ("""			// do NOT mess with the frag data if the shader has it's own!
+			__processedFragmentSource = fragment += (~/gl_FragData\\s*\\[\\s*[0-9]/.match(glFragmentSource) ? glFragmentSource : __applyFragData(glFragmentSource));
+""", """			__processedFragmentSource = fragment += glFragmentSource;
+""")
+])
+
 patchFile(os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "GLSL3Converter.hx"), "collectUserNames", [
     ("""		final edits:Array<SourceEdit> = [];
 
