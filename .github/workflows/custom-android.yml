@@ -16,6 +16,7 @@ on:
       - ".github/workflows/custom-android.yml"
       - "Project.xml"
       - "setup/**"
+      - "cppia-mods/**"
 
 permissions:
   contents: write
@@ -140,6 +141,18 @@ jobs:
         run: |
           set -o pipefail
           haxelib run lime build android 2>&1 | tee android-build.log
+
+      - name: Compilar mods cppia
+        continue-on-error: true
+        run: python3 setup/build-cppia.py android
+
+      - name: Publicar mods cppia
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: cppia-mods-${{ github.run_number }}
+          path: cppia-out/
+          if-no-files-found: ignore
 
       - name: Guardar cambios en source
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.commit_changes }}

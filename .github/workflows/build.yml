@@ -118,6 +118,20 @@ jobs:
           echo "APK generated successfully."
           ls -lh "$APK"
 
+      - name: Compile cppia mods
+        if: inputs.exportPath == 'android'
+        continue-on-error: true
+        run: python3 setup/build-cppia.py android
+
+      - name: Upload cppia mods
+        if: inputs.exportPath == 'android'
+        continue-on-error: true
+        uses: actions/upload-artifact@main
+        with:
+          name: cppia-mods
+          path: cppia-out/
+          if-no-files-found: ignore
+
       - name: Make IPA
         if: inputs.name == 'iOS'
         run: |

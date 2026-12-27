@@ -98,6 +98,7 @@ class PlayState extends MusicBeatState
 
 	#if HSCRIPT_ALLOWED
 	public var hscriptArray:Array<HScript> = [];
+	#if CPPIA_ALLOWED public var cppiaArray:Array<psychlua.CppiaScript> = []; #end
 	#end
 
 	public var BF_X:Float = 770;
@@ -507,6 +508,11 @@ class PlayState extends MusicBeatState
 			if (file.toLowerCase().endsWith('.hx'))
 				initHScript(folder + file);
 			#end
+
+			#if CPPIA_ALLOWED
+			if (file.toLowerCase().endsWith('.cppia'))
+				initCppia(folder + file);
+			#end
 		}
 		#end
 
@@ -528,6 +534,7 @@ class PlayState extends MusicBeatState
 		// STAGE SCRIPTS
 		#if LUA_ALLOWED startLuasNamed('stages/' + curStage + '.lua'); #end
 		#if HSCRIPT_ALLOWED startHScriptsNamed('stages/' + curStage + '.hx'); #end
+		#if CPPIA_ALLOWED startCppiaNamed('stages/' + curStage + '.cppia'); #end
 
 		// CHARACTER SCRIPTS
 		if (gf != null)
@@ -669,6 +676,14 @@ class PlayState extends MusicBeatState
 			if (!mikolka.stages.scripts.VSliceEvents.NATIVE.contains(event))
 				startHScriptsNamed('custom_events/' + event + '.hx');
 		#end
+
+		#if CPPIA_ALLOWED
+		for (notetype in noteTypes)
+			startCppiaNamed('custom_notetypes/' + notetype + '.cppia');
+		for (event in eventsPushed)
+			if (!mikolka.stages.scripts.VSliceEvents.NATIVE.contains(event))
+				startCppiaNamed('custom_events/' + event + '.cppia');
+		#end
 		noteTypes = null;
 		eventsPushed = null;
 
@@ -696,6 +711,11 @@ class PlayState extends MusicBeatState
 			#if HSCRIPT_ALLOWED
 			if (file.toLowerCase().endsWith('.hx'))
 				initHScript(folder + file);
+			#end
+
+			#if CPPIA_ALLOWED
+			if (file.toLowerCase().endsWith('.cppia'))
+				initCppia(folder + file);
 			#end
 		}
 		#end
@@ -877,6 +897,10 @@ class PlayState extends MusicBeatState
 
 	function startCharacterScripts(name:String)
 	{
+		#if CPPIA_ALLOWED
+		startCppiaNamed('characters/$name.cppia');
+		#end
+
 		// Lua
 		#if LUA_ALLOWED
 		var doPush:Bool = false;
@@ -2185,7 +2209,7 @@ override public function update(elapsed:Float)
 				]);
 			#end
 			#if HSCRIPT_ALLOWED
-			if (hscriptArray.length > 0)
+			if (hscriptArray.length > 0 #if CPPIA_ALLOWED || cppiaArray.length > 0 #end)
 				callOnHScript('onSpawnNote', [dunceNote]);
 			#end
 		}
@@ -4561,6 +4585,12 @@ override function destroy()
 
 	hscriptArray = null;
 	#end
+
+	#if CPPIA_ALLOWED
+	if (cppiaArray != null)
+		callOnCppia('onDestroy');
+	cppiaArray = null;
+	#end
 	stagesFunc(function(stage:BaseStage) stage.destroy());
 
 	if (FlxG.stage != null)
@@ -4835,6 +4865,15 @@ public function callOnHScript(funcToCall:String, args:Array<Dynamic> = null, ?ig
 {
 	var returnVal:String = LuaUtils.Function_Continue;
 
+	#if CPPIA_ALLOWED
+	if (cppiaArray != null && cppiaArray.length > 0)
+	{
+		returnVal = callOnCppia(funcToCall, args, ignoreStops, exclusions, excludeValues);
+		if (!ignoreStops && (returnVal == LuaUtils.Function_StopHScript || returnVal == LuaUtils.Function_StopAll))
+			return returnVal;
+	}
+	#end
+
 	#if HSCRIPT_ALLOWED
 	if (hscriptArray.length < 1)
 		return returnVal;
@@ -4871,6 +4910,90 @@ public function callOnHScript(funcToCall:String, args:Array<Dynamic> = null, ?ig
 
 	return returnVal;
 }
+
+#if CPPIA_ALLOWED
+public function startCppiaNamed(scriptFile:String):Void
+{
+	#if MODS_ALLOWED
+	var scriptToLoad:String = Paths.modFolders(scriptFile);
+	if (!NativeFileSystem.exists(scriptToLoad))
+		scriptToLoad = Paths.getSharedPath(scriptFile);
+	#else
+	var scriptToLoad:String = Paths.getSharedPath(scriptFile);
+	#end
+
+	if (NativeFileSystem.exists(scriptToLoad))
+		initCppia(scriptToLoad);
+}
+
+public function initCppia(file:String):Void
+{
+	try
+	{
+		final path:String = NativeFileSystem.getPathLike(file);
+		if (path == null)
+			return;
+
+		for (script in cppiaArray)
+			if (script.origin == path)
+				return;
+
+		final created = psychlua.CppiaScript.load(path);
+		if (created.length == 0)
+			addTextToDebug('CPPIA ($file): main() did not create any CppiaScript', FlxColor.RED);
+
+		for (script in created)
+		{
+			cppiaArray.push(script);
+			callCppia(script, 'onCreate', EMPTY_ARGS);
+		}
+	}
+	catch (e:Dynamic)
+	{
+		addTextToDebug('ERROR ON LOADING ($file) - $e', FlxColor.RED);
+	}
+}
+
+function callCppia(script:psychlua.CppiaScript, funcToCall:String, args:Array<Dynamic>):Dynamic
+{
+	try
+	{
+		final callback:Dynamic = script.getCallback(funcToCall);
+		if (callback != null)
+			return script.invoke(callback, args);
+	}
+	catch (e:Dynamic)
+	{
+		addTextToDebug('ERROR (${script.origin}: $funcToCall) - $e', FlxColor.RED);
+		if (script.registerError(funcToCall))
+			addTextToDebug('CPPIA: $funcToCall disabled after repeated errors (${script.origin})', FlxColor.RED);
+	}
+	return null;
+}
+
+public function callOnCppia(funcToCall:String, args:Array<Dynamic> = null, ?ignoreStops:Bool = false, exclusions:Array<String> = null,
+		excludeValues:Array<Dynamic> = null):Dynamic
+{
+	var returnVal:String = LuaUtils.Function_Continue;
+	if (args == null)
+		args = EMPTY_ARGS;
+
+	for (script in cppiaArray)
+	{
+		if (script.closed || (exclusions != null && exclusions.contains(script.origin)))
+			continue;
+
+		final myValue:Dynamic = callCppia(script, funcToCall, args);
+		if (myValue == null || myValue == LuaUtils.Function_Continue || (excludeValues != null && excludeValues.contains(myValue)))
+			continue;
+
+		returnVal = myValue;
+		if (!ignoreStops && (myValue == LuaUtils.Function_StopHScript || myValue == LuaUtils.Function_StopAll))
+			break;
+	}
+	return returnVal;
+}
+#end
 
 public function setOnScripts(variable:String, arg:Dynamic, exclusions:Array<String> = null)
 {

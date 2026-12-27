@@ -50,6 +50,7 @@
 
 	<define name="HSCRIPT_ALLOWED" if="desktop || mobile" />
 	<define name="LUA_ALLOWED" if="cpp" />
+	<define name="CPPIA_ALLOWED" if="android || linux" />
 	<define name="DISCORD_ALLOWED" if="desktop" unless="hl" />
 
 	<define name="BASE_GAME_FILES" />
@@ -246,6 +247,12 @@
 		value="addMetadata('@:build(mikolka.FlxMacro.buildFlxBasic())', 'flixel.FlxBasic')" />
 
 	<haxedef name="hscriptPos" if="HSCRIPT_ALLOWED" />
+
+	<section if="CPPIA_ALLOWED">
+		<haxedef name="scriptable" />
+		<haxedef name="dll_export" value="export_classes.info" />
+		<haxeflag name="-dce" value="no" />
+	</section>
 
 	<section if="PROFILE_BUILD">
 		<assets path="art/desktop/icon16.png" rename="icon.png" if="linux" />
