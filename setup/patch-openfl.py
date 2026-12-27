@@ -230,6 +230,80 @@ patchFile(os.path.join(display, "Shader.hx"), "__framebufferFetchSource", [
 """),
 ])
 
+patchFile(os.path.join(display, "Shader.hx"), "__setBlendVariant", [
+    ("""			final fetchFragment:String = __context.isBGFX || __processOnly ? null : __framebufferFetchSource(vertex, fragment);
+""", """			final blendCheck:String = "return openfl_BlendMode != OPENFL_BLEND_NONE;";
+			__canSkipBlend = !__context.isBGFX && !__processOnly && fragment.indexOf(blendCheck) != -1;
+			final skipBlend:Bool = __canSkipBlend && !__blendVariant;
+			if (skipBlend) fragment = StringTools.replace(fragment, blendCheck, "return false;");
+
+			final fetchFragment:String = __context.isBGFX || __processOnly || skipBlend ? null : __framebufferFetchSource(vertex, fragment);
+"""),
+    ("""			__glSourceDirty = false;
+			program = null;
+""", """			__glSourceDirty = false;
+			program = null;
+			__otherProgram = null;
+			__blendVariant = false;
+"""),
+    ("""	@:noCompletion private function __initGL():Void
+""", """	@:noCompletion private var __canSkipBlend:Bool;
+	@:noCompletion private var __blendVariant:Bool;
+	@:noCompletion private var __otherProgram:Program3D;
+	@:noCompletion private var __otherIndices:Array<Dynamic>;
+	@:noCompletion private var __otherReadsFramebuffer:Bool;
+
+	@:noCompletion private function __setBlendVariant(value:Bool):Void
+	{
+		if (!__canSkipBlend || __blendVariant == value || program == null || __glSourceDirty) return;
+
+		final previous:Program3D = program;
+		final previousReads:Bool = __readsFramebuffer;
+		final previousIndices:Array<Dynamic> = [];
+		for (input in __inputBitmapData) previousIndices.push(input.index);
+		for (parameter in __paramBool) previousIndices.push(parameter.index);
+		for (parameter in __paramFloat) previousIndices.push(parameter.index);
+		for (parameter in __paramInt) previousIndices.push(parameter.index);
+
+		__blendVariant = value;
+
+		if (__otherProgram != null)
+		{
+			program = __otherProgram;
+			__readsFramebuffer = __otherReadsFramebuffer;
+			var i:Int = 0;
+			for (input in __inputBitmapData) input.index = __otherIndices[i++];
+			for (parameter in __paramBool) parameter.index = __otherIndices[i++];
+			for (parameter in __paramFloat) parameter.index = __otherIndices[i++];
+			for (parameter in __paramInt) parameter.index = __otherIndices[i++];
+		}
+		else
+		{
+			program = null;
+			__initGL();
+		}
+
+		__otherProgram = previous;
+		__otherIndices = previousIndices;
+		__otherReadsFramebuffer = previousReads;
+
+		__context.setProgram(program);
+		__context.__flushProgram();
+		__enableGL();
+	}
+
+	@:noCompletion private function __initGL():Void
+"""),
+])
+
+patchFile(os.path.join(display, "Context3DRenderer.hx"), "__setBlendVariant", [
+    ("""		if (__shaderBlendMode != null) __updateBlendBitmap();
+""", """		if (__currentShader != null) __currentShader.__setBlendVariant(__shaderBlendMode != null);
+
+		if (__shaderBlendMode != null) __updateBlendBitmap();
+"""),
+])
+
 p = os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "ShaderCConverter.hx")
 
 if not os.path.isfile(p):
