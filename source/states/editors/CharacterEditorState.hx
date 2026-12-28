@@ -8,6 +8,8 @@ import openfl.events.Event;
 import openfl.events.IOErrorEvent;
 import openfl.utils.Assets;
 import objects.Character;
+import objects.IAtlas;
+import objects.MxAtlas;
 import objects.HealthIcon;
 import objects.Bar;
 import states.editors.content.Prompt;
@@ -22,7 +24,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 {
 	var character:Character;
 	var ghost:FlxSprite;
-	var animateGhost:FlxAnimate;
+	var animateGhost:IAtlas;
 	var animateGhostImage:String;
 	var cameraFollowPointer:FlxSprite;
 	var isAnimateSprite:Bool = false;
@@ -318,29 +320,30 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				else
 					if (myAnim != null) // This is VERY unoptimized and bad, I hope to find a better replacement that loads only a specific frame as bitmap in the future.
 				{
-					if (animateGhost == null) // If I created the animateGhost on create() and you didn't load an atlas, it would crash the game on destroy, so we create it here
+					if (animateGhost == null || animateGhostImage != character.imageFile)
 					{
-						animateGhost = new FlxAnimate(ghost.x, ghost.y);
-						animateGhost.showPivot = false;
-						insert(members.indexOf(ghost), animateGhost);
-						animateGhost.active = false;
+						if (animateGhost != null)
+						{
+							remove(animateGhost.asSprite(), true);
+							animateGhost.destroy();
+						}
+						animateGhost = MxAtlas.create(character.imageFile);
+						var ghostSprite:FlxSprite = animateGhost.asSprite();
+						ghostSprite.setPosition(ghost.x, ghost.y);
+						insert(members.indexOf(ghost), ghostSprite);
+						ghostSprite.active = false;
+						MxAtlas.loadInto(animateGhost, character.imageFile);
 					}
 
-					if (animateGhost == null || animateGhostImage != character.imageFile)
-						Paths.loadAnimateAtlas(animateGhost, character.imageFile);
-
-					if (myAnim.indices != null && myAnim.indices.length > 0)
-						animateGhost.anim.addBySymbolIndices('anim', myAnim.name, myAnim.indices, 0, false);
-					else
-						animateGhost.anim.addBySymbol('anim', myAnim.name, 0, false);
-
-					animateGhost.anim.play('anim', true, false, character.atlas.anim.curFrame);
-					animateGhost.anim.pause();
+					animateGhost.addAtlasAnim('anim', myAnim.name, myAnim.indices, 0, false, myAnim.flipX == true, myAnim.flipY == true);
+					animateGhost.playAtlasAnim('anim', true, false, character.atlas.getAtlasFrame());
+					animateGhost.pauseAtlasAnim();
 
 					animateGhostImage = character.imageFile;
 				}
 
-				var spr:FlxSprite = !character.isAnimateAtlas ? ghost : animateGhost;
+				var atlasGhost:FlxSprite = animateGhost != null ? animateGhost.asSprite() : null;
+				var spr:FlxSprite = !character.isAnimateAtlas ? ghost : atlasGhost;
 				if (spr != null)
 				{
 					spr.setPosition(character.x, character.y);
@@ -350,11 +353,13 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 					spr.scale.set(character.scale.x, character.scale.y);
 					spr.updateHitbox();
+					if (animateGhost is MxAtlas && spr == atlasGhost)
+						spr.origin.set(character.origin.x, character.origin.y);
 
 					spr.offset.set(character.offset.x, character.offset.y);
 					spr.visible = true;
 
-					var otherSpr:FlxSprite = (spr == animateGhost) ? ghost : animateGhost;
+					var otherSpr:FlxSprite = (spr == ghost) ? atlasGhost : ghost;
 					if (otherSpr != null)
 						otherSpr.visible = false;
 				}
@@ -381,9 +386,9 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			ghost.colorTransform.blueOffset = value;
 			if (animateGhost != null)
 			{
-				animateGhost.colorTransform.redOffset = value;
-				animateGhost.colorTransform.greenOffset = value;
-				animateGhost.colorTransform.blueOffset = value;
+				animateGhost.asSprite().colorTransform.redOffset = value;
+				animateGhost.asSprite().colorTransform.greenOffset = value;
+				animateGhost.asSprite().colorTransform.blueOffset = value;
 			}
 		};
 
@@ -392,7 +397,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 			ghostAlpha = v;
 			ghost.alpha = ghostAlpha;
 			if (animateGhost != null)
-				animateGhost.alpha = ghostAlpha;
+				animateGhost.asSprite().alpha = ghostAlpha;
 		}, ghostAlpha, 0, 1);
 		ghostAlphaSlider.label = 'Opacity:';
 
@@ -570,7 +575,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 						if (!character.isAnimateAtlas)
 							character.animation.remove(animationInputText.text);
 						else
-							@:privateAccess character.atlas.anim.animsMap.remove(animationInputText.text);
+							character.atlas.removeAtlasAnim(animationInputText.text);
 					}
 					character.animationsArray.remove(anim);
 				}
@@ -602,7 +607,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 						if (!character.isAnimateAtlas)
 							character.animation.remove(anim.anim);
 						else
-							@:privateAccess character.atlas.anim.animsMap.remove(anim.anim);
+							character.atlas.removeAtlasAnim(anim.anim);
 						character.animOffsets.remove(anim.anim);
 						character.animationsArray.remove(anim);
 					}
@@ -787,6 +792,9 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				character.jsonScale = sender.value;
 				character.scale.set(character.jsonScale, character.jsonScale);
 				character.updateHitbox();
+				#if flxanimate
+				character.applyAtlasSize();
+				#end
 				updatePointerPos(false);
 				unsavedProgress = true;
 			}
@@ -852,17 +860,17 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		if (Paths.fileExists('images/' + character.imageFile + '/Animation.json', TEXT))
 		{
-			character.atlas = new FlxAnimate();
-			character.atlas.showPivot = false;
+			character.atlas = MxAtlas.create(character.imageFile);
 			try
 			{
-				Paths.loadAnimateAtlas(character.atlas, character.imageFile);
+				MxAtlas.loadInto(character.atlas, character.imageFile);
 			}
 			catch (e:Dynamic)
 			{
 				FlxG.log.warn('Could not load atlas ${character.imageFile}: $e');
 			}
 			character.isAnimateAtlas = true;
+			character.applyAtlasSize();
 		}
 		else
 		{
@@ -1163,10 +1171,10 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 				frames = character.animation.curAnim.curFrame;
 				length = character.animation.curAnim.numFrames;
 			}
-			else if (character.isAnimateAtlas && character.atlas.anim != null)
+			else if (character.isAnimateAtlas && !character.atlas.isAtlasAnimNull())
 			{
-				frames = character.atlas.anim.curFrame;
-				length = character.atlas.anim.length;
+				frames = character.atlas.getAtlasFrame();
+				length = character.atlas.getAtlasLength();
 			}
 
 			if (length >= 0)
@@ -1184,7 +1192,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 						if (!character.isAnimateAtlas)
 							character.animation.curAnim.curFrame = frames;
 						else
-							character.atlas.anim.curFrame = frames;
+							character.atlas.setAtlasFrame(frames);
 						holdingFrameElapsed -= 0.1;
 					}
 				}
@@ -1394,10 +1402,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 		}
 		else
 		{
-			if (indices != null && indices.length > 0)
-				character.atlas.anim.addBySymbolIndices(anim, name, indices, fps, loop);
-			else
-				character.atlas.anim.addBySymbol(anim, name, fps, loop);
+			character.atlas.addAtlasAnim(anim, name, indices, fps, loop, false, false);
 		}
 
 		if (!character.hasAnimation(anim))

@@ -793,7 +793,6 @@ class LoadingState extends MusicBeatState
 					{
 						// trace('found Sprite PNG');
 						imagesToPrepare.push('$img/spritemap$st');
-						break;
 					}
 				}
 			}

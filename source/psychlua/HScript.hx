@@ -180,6 +180,7 @@ class HScript extends Iris
 		set('StringTools', StringTools);
 		#if flxanimate
 		set('FlxAnimate', FlxAnimate);
+		set('ModchartMxSprite', psychlua.ModchartMxSprite);
 		#end
 
 		// Functions & Variables

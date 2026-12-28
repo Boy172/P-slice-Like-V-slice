@@ -29,6 +29,8 @@ typedef CharacterFile = {
 }
 
 typedef AnimArray = {
+	@:optional var flipX:Bool;
+	@:optional var flipY:Bool;
 	var anim:String;
 	var name:String;
 	var fps:Int;
@@ -147,7 +149,7 @@ class Character extends FlxSprite
 		isAnimateAtlas = false;
 		animAssets = new Map<String, String>();
 		#if flxanimate
-		atlasPool = new Map<String, FlxAnimate>();
+		atlasPool = new Map<String, IAtlas>();
 		multiAtlas = false;
 		#end
 
@@ -187,11 +189,10 @@ class Character extends FlxSprite
 		#if flxanimate
 		else
 		{
-			atlas = new FlxAnimate();
-			atlas.showPivot = false;
+			atlas = MxAtlas.create(mainImage);
 			try
 			{
-				Paths.loadAnimateAtlas(atlas, mainImage);
+				MxAtlas.loadInto(atlas, mainImage);
 			}
 			catch(e:haxe.Exception)
 			{
@@ -207,11 +208,10 @@ class Character extends FlxSprite
 					FlxG.log.warn('Extra atlas $extra of character $curCharacter is not an Animate atlas, skipping it');
 					continue;
 				}
-				var extraAtlas:FlxAnimate = new FlxAnimate();
-				extraAtlas.showPivot = false;
+				var extraAtlas:IAtlas = MxAtlas.create(extra);
 				try
 				{
-					Paths.loadAnimateAtlas(extraAtlas, extra);
+					MxAtlas.loadInto(extraAtlas, extra);
 					atlasPool.set(extra, extraAtlas);
 					multiAtlas = true;
 				}
@@ -230,6 +230,9 @@ class Character extends FlxSprite
 			scale.set(jsonScale, jsonScale);
 			updateHitbox();
 		}
+		#if flxanimate
+		applyAtlasSize();
+		#end
 
 		// positioning
 		positionArray = json.position;
@@ -268,11 +271,11 @@ class Character extends FlxSprite
 				#if flxanimate
 				else
 				{
-					var target:FlxAnimate = atlas;
+					var target:IAtlas = atlas;
 					var assetKey:String = normalizeAsset(anim.assetPath);
 					if(assetKey != null && assetKey != mainImage)
 					{
-						var pooled:FlxAnimate = atlasPool.get(assetKey);
+						var pooled:IAtlas = atlasPool.get(assetKey);
 						if(pooled != null)
 						{
 							target = pooled;
@@ -280,12 +283,7 @@ class Character extends FlxSprite
 						}
 					}
 
-					if(animIndices != null && animIndices.length > 0)
-						target.anim.addBySymbolIndices(animAnim, animName, animIndices, animFps, animLoop);
-					else if (target.anim.symbolDictionary.exists(animName)) //? Allow us to use labels please
-						target.anim.addBySymbol(animAnim, animName, animFps, animLoop);
-					else //? Allow us to use labels please
-						target.anim.addByFrameLabel(animAnim, animName, animFps, animLoop);
+					target.addAtlasAnim(animAnim, animName, animIndices, animFps, animLoop, anim.flipX == true, anim.flipY == true);
 				}
 				#end
 
@@ -301,9 +299,9 @@ class Character extends FlxSprite
 
 	override function update(elapsed:Float)
 	{
-		if(isAnimateAtlas) atlas.update(elapsed);
+		if(isAnimateAtlas) atlas.asSprite().update(elapsed);
 
-		if(debugMode || (!isAnimateAtlas && animation.curAnim == null) || (isAnimateAtlas && (atlas.anim.curInstance == null || atlas.anim.curSymbol == null)))
+		if(debugMode || (!isAnimateAtlas && animation.curAnim == null) || (isAnimateAtlas && atlas.isAtlasAnimNull()))
 		{
 			super.update(elapsed);
 			return;
@@ -353,7 +351,7 @@ class Character extends FlxSprite
 
 	inline public function isAnimationNull():Bool
 	{
-		return !isAnimateAtlas ? (animation.curAnim == null) : (atlas.anim.curInstance == null || atlas.anim.curSymbol == null);
+		return !isAnimateAtlas ? (animation.curAnim == null) : atlas.isAtlasAnimNull();
 	}
 
 	var _lastPlayedAnimation:String;
@@ -365,7 +363,7 @@ class Character extends FlxSprite
 	public function isAnimationFinished():Bool
 	{
 		if(isAnimationNull()) return false;
-		return !isAnimateAtlas ? animation.curAnim.finished : atlas.anim.finished;
+		return !isAnimateAtlas ? animation.curAnim.finished : atlas.isAtlasAnimFinished();
 	}
 
 	public function finishAnimation():Void
@@ -373,7 +371,7 @@ class Character extends FlxSprite
 		if(isAnimationNull()) return;
 
 		if(!isAnimateAtlas) animation.curAnim.finish();
-		else atlas.anim.curFrame = atlas.anim.length - 1;
+		else atlas.finishAtlasAnim();
 	}
 
 	public function hasAnimation(anim:String):Bool
@@ -385,7 +383,7 @@ class Character extends FlxSprite
 	private function get_animPaused():Bool
 	{
 		if(isAnimationNull()) return false;
-		return !isAnimateAtlas ? animation.curAnim.paused : atlas.anim.isPlaying;
+		return !isAnimateAtlas ? animation.curAnim.paused : atlas.isAtlasAnimPaused();
 	}
 	private function set_animPaused(value:Bool):Bool
 	{
@@ -393,8 +391,8 @@ class Character extends FlxSprite
 		if(!isAnimateAtlas) animation.curAnim.paused = value;
 		else
 		{
-			if(value) atlas.pauseAnimation();
-			else atlas.resumeAnimation();
+			if(value) atlas.pauseAtlasAnim();
+			else atlas.resumeAtlasAnim();
 		}
 
 		return value;
@@ -433,8 +431,8 @@ class Character extends FlxSprite
 		else
 		{
 			switchAtlas(AnimName);
-			atlas?.anim?.play(AnimName, Force, Reversed, Frame);
-			atlas?.update(0);
+			atlas?.playAtlasAnim(AnimName, Force, Reversed, Frame);
+			atlas?.asSprite().update(0);
 		}
 		_lastPlayedAnimation = AnimName;
 
@@ -501,16 +499,16 @@ class Character extends FlxSprite
 	@:allow(states.editors.CharacterEditorState)
 	public var isAnimateAtlas(default, null):Bool = false;
 	#if flxanimate
-	public var atlas:FlxAnimate;
-	public var atlasPool:Map<String, FlxAnimate> = new Map<String, FlxAnimate>();
+	public var atlas:IAtlas;
+	public var atlasPool:Map<String, IAtlas> = new Map<String, IAtlas>();
 	public var multiAtlas:Bool = false;
 
 	function switchAtlas(animName:String):Void
 	{
 		if(!multiAtlas) return;
 		var key:String = animAssets.exists(animName) ? animAssets.get(animName) : mainAtlasKey;
-		var next:FlxAnimate = atlasPool.get(key);
-		if(next != null && next != atlas && next.exists)
+		var next:IAtlas = atlasPool.get(key);
+		if(next != null && next != atlas && next.asSprite().exists)
 		{
 			atlas = next;
 			copyAtlasValues();
@@ -529,10 +527,10 @@ class Character extends FlxSprite
 
 		if(isAnimateAtlas)
 		{
-			if(atlas.anim.curInstance != null)
+			if(!atlas.isAtlasAnimNull())
 			{
 				copyAtlasValues();
-				atlas.draw();
+				atlas.asSprite().draw();
 				alpha = lastAlpha;
 				color = lastColor;
 				if(missingCharacter && visible)
@@ -557,25 +555,34 @@ class Character extends FlxSprite
 
 	public function copyAtlasValues()
 	{
+		var target:FlxSprite = atlas.asSprite();
 		@:privateAccess
 		{
-			atlas.cameras = cameras;
-			atlas.scrollFactor = scrollFactor;
-			atlas.scale = scale;
-			atlas.offset = offset;
-			atlas.origin = origin;
-			atlas.x = x;
-			atlas.y = y;
-			atlas.angle = angle;
-			atlas.alpha = alpha;
-			atlas.visible = visible;
-			atlas.flipX = flipX;
-			atlas.flipY = flipY;
-			atlas.shader = shader;
-			atlas.antialiasing = antialiasing;
-			atlas.colorTransform = colorTransform;
-			atlas.color = color;
+			target.cameras = cameras;
+			target.scrollFactor = scrollFactor;
+			target.scale = scale;
+			target.offset = offset;
+			target.origin = origin;
+			target.x = x;
+			target.y = y;
+			target.angle = angle;
+			target.alpha = alpha;
+			target.visible = visible;
+			target.flipX = flipX;
+			target.flipY = flipY;
+			target.shader = shader;
+			target.antialiasing = antialiasing;
+			target.colorTransform = colorTransform;
+			target.color = color;
 		}
+	}
+
+	public function applyAtlasSize()
+	{
+		if(!isAnimateAtlas || !(atlas is MxAtlas)) return;
+		var target:FlxSprite = atlas.asSprite();
+		width = target.frameWidth * Math.abs(scale.x);
+		height = target.frameHeight * Math.abs(scale.y);
 	}
 
 	public override function destroy()
