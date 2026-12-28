@@ -4,6 +4,11 @@ name: P-Slice Custom Android Build
 on:
   workflow_dispatch:
     inputs:
+      compilar_apk:
+        description: "Compilar tambien el APK (sin marcar: solo los mods cppia)"
+        required: false
+        type: boolean
+        default: false
       commit_changes:
         description: "Guardar los cambios aplicados dentro de source/"
         required: true
@@ -136,18 +141,34 @@ jobs:
 
           rm -f setup/google-services.json
 
+      # Los mods cppia necesitan release.hxml y export_classes.info. Aqui se generan
+      # sin compilar el C++ del juego (lo mismo que hace "lime build", sin hxcpp).
+      # El 26 es el minimum-sdk-version de Project.xml.
+      - name: Preparar datos para cppia (sin compilar el APK)
+        if: ${{ !inputs.compilar_apk }}
+        shell: bash
+        run: |
+          set -o pipefail
+          haxelib run lime update android 2>&1 | tee android-build.log
+          haxe export/release/android/haxe/release.hxml \
+            -D android \
+            -D HXCPP_ANDROID_PLATFORM=26 \
+            -D PLATFORM=android-26 \
+            -D HXCPP_ARM64 \
+            -D no-compilation 2>&1 | tee -a android-build.log
+
       - name: Compilar APK Android
+        if: ${{ inputs.compilar_apk }}
         shell: bash
         run: |
           set -o pipefail
           haxelib run lime build android 2>&1 | tee android-build.log
 
       - name: Compilar mods cppia
-        continue-on-error: true
         run: python3 setup/build-cppia.py android
 
       - name: Publicar mods cppia
-        continue-on-error: true
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cppia-mods-${{ github.run_number }}
