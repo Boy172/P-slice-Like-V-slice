@@ -510,16 +510,29 @@ class ImageDataUtil
 			fillColor.multiplyAlpha();
 
 		var dataView = new ImageDataView(image, rect);
-		var row;
 
-		for (y in 0...dataView.height)
+		if (dataView.width > 0 && dataView.height > 0)
 		{
-			row = dataView.row(y);
+			var firstRow = dataView.row(0);
 
 			for (x in 0...dataView.width)
 			{
-				fillColor.writeUInt8(data, row + (x * 4), format, false);
+				fillColor.writeUInt8(data, firstRow + (x * 4), format, false);
 			}
+
+			#if js
+			for (y in 1...dataView.height)
+			{
+				data.set(data.subarray(firstRow, firstRow + dataView.width * 4), dataView.row(y));
+			}
+			#else
+			var rowBytes = dataView.width * 4;
+
+			for (y in 1...dataView.height)
+			{
+				data.buffer.blit(data.byteOffset + dataView.row(y), data.buffer, data.byteOffset + firstRow, rowBytes);
+			}
+			#end
 		}
 
 		image.dirty = true;
