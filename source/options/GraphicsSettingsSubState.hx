@@ -42,31 +42,15 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
-		var option:Option = new Option('Shader Quality',
-			'Lowers the resolution used to render camera shaders.\nDefault keeps the original quality. Lower values run faster but look blurrier.',
-			'shaderQuality',
-			INT);
-		option.minValue = 50;
-		option.maxValue = 100;
-		option.changeValue = 5;
-		option.scrollSpeed = 30;
-		option.defaultValue = 100;
-		option.defaultLabel = 'Default';
-		option.displayFormat = '%v%';
+		#if android
+		var option:Option = new Option('Resolution',
+			'Lower resolutions save performance and battery, Native gives the best visuals.',
+			'renderResolution',
+			STRING,
+			backend.RenderResolution.LEVELS);
+		option.onChange = backend.RenderResolution.apply;
 		addOption(option);
-
-		var option:Option = new Option('Game Resolution',
-			'Changes the resolution the game is rendered at.\nDefault keeps the original resolution. Lower values run faster, higher values look sharper.',
-			'gameResolution',
-			INT);
-		option.minValue = 35;
-		option.maxValue = 200;
-		option.changeValue = 5;
-		option.scrollSpeed = 60;
-		option.defaultValue = 100;
-		option.defaultLabel = 'Default';
-		option.displayFormat = '%v%';
-		addOption(option);
+		#end
 
 		var option:Option = new Option('GPU Caching', //Name
 			"If checked, allows the GPU to be used for caching textures, decreasing RAM usage.\nDon't turn this on if you have a shitty Graphics Card.", //Description

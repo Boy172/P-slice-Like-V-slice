@@ -373,8 +373,9 @@ class FullScreenScaleMode extends BaseScaleMode
   #if mobile
   private function updateDeviceNotch(notch:lime.math.Rectangle):Void
   {
-    notchPosition.set(active ? notch.x : 0, active ? notch.y : 0);
-    notchSize.set(active ? notch.width : 0, active ? notch.height : 0);
+    final renderFactor:Float = backend.RenderResolution.factor;
+    notchPosition.set(active ? notch.x * renderFactor : 0, active ? notch.y * renderFactor : 0);
+    notchSize.set(active ? notch.width * renderFactor : 0, active ? notch.height * renderFactor : 0);
     gameNotchPosition.copyFrom(notchPosition);
     gameNotchSize.copyFrom(notchSize);
 
