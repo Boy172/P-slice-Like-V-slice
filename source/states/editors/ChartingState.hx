@@ -2174,7 +2174,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			{
 				Assets.cache.clear(key);
 				CacheSystem.currentTrackedSounds.remove(key);
-				CacheSystem.localTrackedAssets.remove(key);
+				CacheSystem.untrackLocalAsset(key);
 			}
 		}
 

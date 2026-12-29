@@ -20,26 +20,42 @@ typedef ImageLine =
 @:access(openfl.display.BitmapData)
 class CacheSystem
 {
-	/**
-	 * A list of all cached graphics
-	 */
 	public static var currentTrackedAssets:Map<String, FlxGraphic> = [];
 
-	/**
-	 * A list of cached sounds
-	 */
 	public static var currentTrackedSounds:Map<String, Sound> = [];
 
-	/**
-	 * define the locally tracked assets
-	 * Those assets are used in the current context.
-	**/
 	public static var localTrackedAssets:Array<String> = [];
+	static var localTrackedLookup:Map<String, Bool> = new Map();
 
-	/**
-	 * A global list of assets to exclude from memory purges.
-	 * Effectively, they stay loaded forever.
-	 */
+	public static function trackLocalAsset(key:String):Void
+	{
+		if (key == null || localTrackedLookup.exists(key))
+			return;
+
+		localTrackedLookup.set(key, true);
+		localTrackedAssets.push(key);
+	}
+
+	public static function untrackLocalAsset(key:String):Void
+	{
+		if (key == null)
+			return;
+
+		localTrackedLookup.remove(key);
+		while (localTrackedAssets.remove(key)) {}
+	}
+
+	public static function resetLocalTrackedAssets():Void
+	{
+		localTrackedAssets = [];
+		localTrackedLookup = new Map();
+	}
+
+	static inline function isLocalAssetTracked(key:String):Bool
+	{
+		return localTrackedLookup.exists(key);
+	}
+
 	public static var dumpExclusions:Array<String> = ['music/freakyMenu.${Paths.SOUND_EXT}'];
 
 	public static function excludeAsset(key:String)
@@ -85,7 +101,7 @@ class CacheSystem
 		{
 			Assets.cache.clear(key);
 			currentTrackedSounds.remove(key);
-			localTrackedAssets.remove(key);
+			untrackLocalAsset(key);
 		}
 	}
 
@@ -103,35 +119,25 @@ class CacheSystem
 		}
 	}
 
-	/**
-	 * Removes every graphic and sound not contained in the local context.
-	 * This means, that if you've requested any cached assets in this context,
-	 * they won't be purged.
-	 */
 	public static function clearUnusedMemory()
 	{
-				// clear non local assets in the tracked assets list
+		for (key in localTrackedAssets)
+			localTrackedLookup.set(key, true);
+
 		for (key in currentTrackedAssets.keys())
 		{
-			// if it is not currently contained within the used local assets
-			if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
+			if (!isLocalAssetTracked(key) && !dumpExclusions.contains(key))
 			{
 				releaseKey(key);
 			}
 		}
-		// clear all sounds that are cached
 		for (key => asset in currentTrackedSounds)
 		{
-			if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key) && asset != null)
+			if (!isLocalAssetTracked(key) && !dumpExclusions.contains(key) && asset != null)
 			{
 				Assets.cache.clear(key);
 				var snd = currentTrackedSounds.get(key);
 				currentTrackedSounds.remove(key);
-				// @:privateAccess(){
-				// 	snd.__buffer.data.buffer.b.clear();
-				// 	snd.__buffer.data.buffer = null;
-				// 	snd.__buffer = null;
-				// }
 			}
 		}
 		#if cpp
@@ -156,7 +162,7 @@ class CacheSystem
 		for (key => texture in FlxG.bitmap._cache)
 		{
 			var inStored = currentTrackedAssets.exists(key) ? "S" : "-";
-			var inLocal = localTrackedAssets.contains(key) ? "L" : "-";
+			var inLocal = isLocalAssetTracked(key) ? "L" : "-";
 			var memory = texture?.bitmap?.image?.data?.byteLength ?? 0;
 			entries.push({
 				size: memory,
@@ -179,7 +185,7 @@ class CacheSystem
 		@:privateAccess
 		for (key => snd in currentTrackedSounds)
 		{
-			var inLocal = localTrackedAssets.contains(key) ? "L" : "-";
+			var inLocal = isLocalAssetTracked(key) ? "L" : "-";
 			var memory = snd.bytesLoaded;
 			str.add('[ $inLocal ](${FlxStringUtil.formatBytes(memory)}}/${FlxStringUtil.formatBytes(snd.bytesTotal)}) $key');
 			str.add("\n");
@@ -207,17 +213,9 @@ class CacheSystem
 	}
 	#end
 
-	/**
-	 * Clears up internal remnants of graphics not cached by this system.
-	 * It also clears the current context.
-	 * 
-	 * This means that the next ``clearUnusedMemory`` call will purge them
-	 * (unless you load them from cache before that)
-	 */
 	@:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
 	public static function clearStoredMemory()
 	{
-		// clear anything not in the tracked assets list
 		for (key in FlxG.bitmap._cache.keys())
 		{
 			if (!currentTrackedAssets.exists(key) && !dumpExclusions.contains(key))
@@ -230,8 +228,7 @@ class CacheSystem
 			}
 		}
 
-		// flags everything to be cleared out next unused memory clear
-		localTrackedAssets = [];
+		resetLocalTrackedAssets();
 		#if !html5 openfl.Assets.cache.clear("songs"); #end
 	}
 
@@ -242,7 +239,7 @@ class CacheSystem
 			var cached:FlxGraphic = currentTrackedAssets.get(key);
 			if (cached != null && !cached.isDestroyed && cached.bitmap != null)
 			{
-				localTrackedAssets.push(key);
+				trackLocalAsset(key);
 				return cached;
 			}
 			currentTrackedAssets.remove(key);
@@ -264,8 +261,8 @@ class CacheSystem
 			{
 				currentTrackedAssets.set(key, shared);
 				assetFiles.set(key, file);
-				localTrackedAssets.push(key);
-				localTrackedAssets.push(sibling);
+				trackLocalAsset(key);
+				trackLocalAsset(sibling);
 				return shared;
 			}
 		}
@@ -280,7 +277,7 @@ class CacheSystem
 			return null;
 		if (allowGPU && ClientPrefs.data.cacheOnGPU && bitmap?.image != null)
 		{
-			bitmap.lock(); // This does nothing on cpp
+			bitmap.lock();
 			if (bitmap.__texture == null)
 			{
 				bitmap.image.premultiplied = true;
@@ -312,19 +309,12 @@ class CacheSystem
 			assetFiles.set(key, file);
 			fileKeys.set(file, key);
 		}
-		localTrackedAssets.push(key);
+		trackLocalAsset(key);
 		return graph;
 	}
 
-	/**
-		 * Loads and caches a sound from the given path.
-		 * @param file 
-		 * @param requestName 
-		 * @return Sound
-		 */
 	public static function loadSound(file:String, ?beepOnNull:Bool = true, requestName:String = ""):Sound
 	{
-		// trace('precaching sound: $file');
 		if (!currentTrackedSounds.exists(file))
 		{
 			var isTrackingSound = false;
@@ -340,14 +330,10 @@ class CacheSystem
 				return FlxAssets.getSound('flixel/sounds/beep');
 			}
 		}
-		localTrackedAssets.push(file);
+		trackLocalAsset(file);
 		return currentTrackedSounds.get(file);
 	}
 
-	/**
-		 * I believe this ose is used to clear graphics cache while preserving graphics used by
-		 * the current state.
-		 */
 	public static function freeGraphicsFromMemory()
 	{
 		var protectedGfx:Array<FlxGraphic> = [];
@@ -358,7 +344,6 @@ class CacheSystem
 				var grp:Array<Dynamic> = Reflect.getProperty(spr, 'members');
 				if (grp != null)
 				{
-					// trace('is actually a group');
 					for (member in grp)
 					{
 						checkForGraphics(member);
@@ -373,10 +358,8 @@ class CacheSystem
 				if (gfx != null)
 				{
 					protectedGfx.push(gfx);
-					// trace('gfx added to the list successfully!');
 				}
 			}
-			// catch(haxe.Exception) {}
 		}
 
 		for (member in FlxG.state.members)
@@ -388,28 +371,21 @@ class CacheSystem
 
 		for (key in currentTrackedAssets.keys())
 		{
-			// if it is not currently contained within the used local assets
 			if (!dumpExclusions.contains(key))
 			{
 				var graphic:FlxGraphic = currentTrackedAssets.get(key);
 				if (!protectedGfx.contains(graphic))
 				{
 					releaseKey(key);
-					// trace('deleted $key');
 				}
 			}
 		}
 	}
 
-	/**
-		 * Destroys a given graphic. Make sure to dereference it as well to avoid any issues.
-		 * @param graphic 
-		 */
 	private inline static function destroyGraphic(graphic:FlxGraphic)
 	{
 		if (graphic != null && graphic.useCount > 0)
 			return;
-		// free some gpu memory
 		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
 		graphic.bitmap.__texture.dispose();
 		FlxG.bitmap.remove(graphic);
@@ -417,7 +393,6 @@ class CacheSystem
 
 	private inline static function resolveTexturePath(key:String, ?parentFolder:String = null):String
 	{
-		// A ton of stuff uses .png internally, so we fake it for ATSC
 		return getTexturePath(Path.withoutExtension(key), parentFolder);
 	}
 
@@ -432,12 +407,6 @@ class CacheSystem
 		return bitmap;
 	}
 
-	/**
-		 * Finds a graphic in the given path. Can give either PNG or ASTC file path.
-		 * @param file 
-		 * @param parentfolder 
-		 * @return String
-		 */
 	private static function getTexturePath(file:String, ?parentfolder:String):String
 	{
 		function astcGetSharedPath(path:String)
@@ -484,7 +453,6 @@ class CacheSystem
 		if (parentfolder != null)
 			customFile = '$parentfolder/$file';
 
-		// Load from level folder in a mod
 		if (Paths.currentLevel != null && Paths.currentLevel != 'shared')
 		{
 			var levelPath = astcModFolders('${Paths.currentLevel}/$customFile');
@@ -502,7 +470,6 @@ class CacheSystem
 		if (parentfolder != null)
 			return astcGetFolderPath(file, parentfolder);
 
-		// Load from a level folder
 		if (Paths.currentLevel != null && Paths.currentLevel != 'shared')
 		{
 			var levelPath = astcGetFolderPath(file, Paths.currentLevel);

@@ -111,7 +111,7 @@ class LoadingState extends MusicBeatState
 		#if HSCRIPT_ALLOWED
 		if (Mods.currentModDirectory != null && Mods.currentModDirectory.trim().length > 0)
 		{
-			var scriptPath:String = 'mods/${Mods.currentModDirectory}/data/LoadingScreen.hx'; // mods/My-Mod/data/LoadingScreen.hx
+			var scriptPath:String = 'mods/${Mods.currentModDirectory}/data/LoadingScreen.hx';
 			if (NativeFileSystem.exists(scriptPath))
 			{
 				try
@@ -326,25 +326,74 @@ class LoadingState extends MusicBeatState
 
 		FlxTransitionableState.skipNextTransIn = true;
 		if (threadPool != null)
-			threadPool.shutdown(); // kill all workers safely
+			threadPool.shutdown();
 		threadPool = null;
 		mutex = null;
 	}
 
 	public static function checkLoaded():Bool
 	{
-		for (key => bitmap in requestedBitmaps)
+		var pendingKeys:Array<String> = [];
+		if (mutex != null)
+			mutex.acquire();
+		for (key in requestedBitmaps.keys())
+			pendingKeys.push(key);
+		if (mutex != null)
+			mutex.release();
+
+		var batchSize:Int = getBitmapCacheBatchSize();
+		var processed:Int = 0;
+		for (key in pendingKeys)
 		{
-			if (bitmap != null && CacheSystem.cacheBitmap(originalBitmapKeys.get(key), bitmap, true, key) != null)
+			if (processed >= batchSize)
+				break;
+
+			var failed:Bool = false;
+			if (mutex != null)
+				mutex.acquire();
+			try
 			{
-			} // trace('finished preloading image $key');
-			else
+				var bitmap:BitmapData = requestedBitmaps.get(key);
+				var originalKey:String = originalBitmapKeys.get(key);
+				requestedBitmaps.remove(key);
+				originalBitmapKeys.remove(key);
+				if (bitmap != null && CacheSystem.cacheBitmap(originalKey, bitmap, true, key) == null)
+					failed = true;
+			}
+			catch (e:Dynamic)
+			{
+				failed = true;
+				trace('failed to cache image $key: $e');
+			}
+			if (mutex != null)
+				mutex.release();
+
+			if (failed)
 				trace('failed to cache image $key');
+			processed++;
 		}
-		requestedBitmaps.clear();
-		originalBitmapKeys.clear();
-		// trace('we checked if loaded');
-		return (loaded >= loadMax && initialThreadCompleted);
+
+		var hasPendingBitmaps:Bool = false;
+		if (mutex != null)
+			mutex.acquire();
+		for (_ in requestedBitmaps.keys())
+		{
+			hasPendingBitmaps = true;
+			break;
+		}
+		if (mutex != null)
+			mutex.release();
+
+		return loaded >= loadMax && initialThreadCompleted && !hasPendingBitmaps;
+	}
+
+	static inline function getBitmapCacheBatchSize():Int
+	{
+		#if android
+		return 2;
+		#else
+		return 6;
+		#end
 	}
 
 	public static function loadNextDirectory()
@@ -411,9 +460,18 @@ class LoadingState extends MusicBeatState
 	static var initialThreadCompleted:Bool = true;
 	static var dontPreloadDefaultVoices:Bool = false;
 
+	static function getPreloadWorkerCount():Int
+	{
+		var available:Int = #if cpp getCPUThreadsCount() #else 4 #end;
+		if (available < 1)
+			available = 2;
+
+		return available > 4 ? 4 : available;
+	}
+
 	static function _startPool()
 	{
-		threadPool = new FixedThreadPool(ClientPrefs.data.cacheOnCPU ? #if cpp getCPUThreadsCount() #else 4 #end : 1);
+		threadPool = new FixedThreadPool(ClientPrefs.data.cacheOnCPU ? getPreloadWorkerCount() : 1);
 	}
 
 	public static function prepareToSong()
@@ -455,7 +513,6 @@ class LoadingState extends MusicBeatState
 		var folder:String = Paths.formatToSongPath(Song.loadedSongName);
 		new Future<Bool>(() ->
 		{
-			// LOAD NOTE IMAGE
 			var noteSkin:String = Note.defaultNoteSkin;
 			if (PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1)
 				noteSkin = PlayState.SONG.arrowSkin;
@@ -466,9 +523,7 @@ class LoadingState extends MusicBeatState
 			imagesToPrepare.push(noteSkin);
 			if (noteSkin == Note.defaultNoteSkin && !PlayState.isPixelStage)
 				imagesToPrepare.push(objects.StrumNote.VSLICE_SKIN);
-			//
 
-			// LOAD NOTE SPLASH IMAGE
 			var noteSplash:String = NoteSplash.defaultNoteSplash;
 			if (PlayState.SONG.splashSkin != null && PlayState.SONG.splashSkin.length > 0)
 				noteSplash = PlayState.SONG.splashSkin;
@@ -641,8 +696,24 @@ class LoadingState extends MusicBeatState
 		clearInvalidFrom(songsToPrepare, 'songs', '.${Paths.SOUND_EXT}', SOUND, 'songs');
 
 		for (arr in [imagesToPrepare, soundsToPrepare, musicToPrepare, songsToPrepare])
-			while (arr.contains(null))
-				arr.remove(null);
+			removeDuplicateAssets(arr);
+	}
+
+	static function removeDuplicateAssets(assets:Array<String>):Void
+	{
+		var seen:Map<String, Bool> = new Map();
+		var i:Int = 0;
+		while (i < assets.length)
+		{
+			var asset:String = assets[i];
+			if (asset == null || seen.exists(asset))
+				assets.splice(i, 1);
+			else
+			{
+				seen.set(asset, true);
+				i++;
+			}
+		}
 	}
 
 	static function clearInvalidFrom(arr:Array<String>, prefix:String, ext:String, type:AssetType, ?parentFolder:String = null)
@@ -665,7 +736,6 @@ class LoadingState extends MusicBeatState
 					}
 				}
 
-				// trace('Folder detected! ' + folder);
 			}
 		}
 
@@ -677,7 +747,6 @@ class LoadingState extends MusicBeatState
 			if (parentFolder == 'songs')
 				myKey = '$member$ext';
 
-			// trace('attempting on $prefix: $myKey');
 			var doTrace:Bool = false;
 			if (member.endsWith('/') || (!Paths.fileExists(myKey, type, false, parentFolder) && (doTrace = true)))
 			{
@@ -692,16 +761,18 @@ class LoadingState extends MusicBeatState
 
 	public static function startThreads()
 	{
-		if(mutex != null){
+		if (mutex != null)
+		{
 			trace("Mutex already made! Cancelling this request!");
 			return;
 		}
+		for (arr in [imagesToPrepare, soundsToPrepare, musicToPrepare, songsToPrepare])
+			removeDuplicateAssets(arr);
 		mutex = new Mutex();
 		trace("Made mutex");
 		loadMax = imagesToPrepare.length + soundsToPrepare.length + musicToPrepare.length + songsToPrepare.length;
 		loaded = 0;
 
-		// then start threads
 		_threadFunc();
 	}
 
@@ -715,14 +786,12 @@ class LoadingState extends MusicBeatState
 		for (song in songsToPrepare)
 			initThread(() -> preloadSound(song, 'songs', true, false), 'song $song');
 
-		// for images, they get to have their own thread
 		for (image in imagesToPrepare)
 			initThread(() -> preloadGraphic(image), 'image $image');
 	}
 
 	static function initThread(func:Void->Dynamic, traceData:String)
 	{
-		// trace('scheduled $func in threadPool');
 		#if debug
 		var threadSchedule = Sys.time();
 		#end
@@ -791,7 +860,6 @@ class LoadingState extends MusicBeatState
 
 					if (Paths.fileExists('images/$img/spritemap$st.png', IMAGE))
 					{
-						// trace('found Sprite PNG');
 						imagesToPrepare.push('$img/spritemap$st');
 					}
 				}
@@ -811,19 +879,27 @@ class LoadingState extends MusicBeatState
 		}
 	}
 
-	// thread safe sound loader
 	static function preloadSound(key:String, ?path:String, ?modsAllowed:Bool = true, ?beepOnNull:Bool = true):Null<Sound>
 	{
 		var file:String = Paths.getPath(Language.getFileTranslation(key) + '.${Paths.SOUND_EXT}', SOUND, path, modsAllowed);
+		var sound:Sound = null;
 
-		// trace('precaching sound: $file');
-		if (!CacheSystem.currentTrackedSounds.exists(file))
+		mutex.acquire();
+		sound = CacheSystem.currentTrackedSounds.get(file);
+		mutex.release();
+
+		if (sound == null)
 		{
-			var sound:Sound = NativeFileSystem.getSound(file);
-			if (sound != null)
+			var decodedSound:Sound = NativeFileSystem.getSound(file);
+			if (decodedSound != null)
 			{
 				mutex.acquire();
-				CacheSystem.currentTrackedSounds.set(file, sound);
+				sound = CacheSystem.currentTrackedSounds.get(file);
+				if (sound == null)
+				{
+					CacheSystem.currentTrackedSounds.set(file, decodedSound);
+					sound = decodedSound;
+				}
 				mutex.release();
 			}
 			else if (beepOnNull)
@@ -833,14 +909,13 @@ class LoadingState extends MusicBeatState
 				return FlxAssets.getSound('flixel/sounds/beep');
 			}
 		}
-		mutex.acquire();
-		CacheSystem.localTrackedAssets.push(file);
-		mutex.release();
 
-		return CacheSystem.currentTrackedSounds.get(file);
+		mutex.acquire();
+		CacheSystem.trackLocalAsset(file);
+		mutex.release();
+		return sound;
 	}
 
-	// thread safe sound loader
 	static function preloadGraphic(key:String):Null<BitmapData>
 	{
 		try
@@ -851,7 +926,14 @@ class LoadingState extends MusicBeatState
 			if (requestKey.lastIndexOf('.') < 0)
 				requestKey += '.png';
 
-			if (!CacheSystem.currentTrackedAssets.exists(requestKey))
+			var cachedGraphic:FlxGraphic = null;
+			if (mutex != null)
+				mutex.acquire();
+			cachedGraphic = CacheSystem.currentTrackedAssets.get(requestKey);
+			if (mutex != null)
+				mutex.release();
+
+			if (cachedGraphic == null || cachedGraphic.isDestroyed || cachedGraphic.bitmap == null)
 			{
 				var bitmap:BitmapData = null;
 				var file:String = Paths.getPath(requestKey, IMAGE);
@@ -876,7 +958,7 @@ class LoadingState extends MusicBeatState
 					trace('no such image $key exists');
 			}
 
-			return CacheSystem.currentTrackedAssets.get(requestKey).bitmap;
+			return cachedGraphic != null && !cachedGraphic.isDestroyed ? cachedGraphic.bitmap : null;
 		}
 		catch (e:haxe.Exception)
 		{
@@ -888,7 +970,8 @@ class LoadingState extends MusicBeatState
 
 	#if cpp
 	@:functionCode('
-		return std::thread::hardware_concurrency();
+		unsigned int count = std::thread::hardware_concurrency();
+		return count == 0 ? 2 : (int)count;
     	')
 	@:noCompletion
 	public static function getCPUThreadsCount():Int
