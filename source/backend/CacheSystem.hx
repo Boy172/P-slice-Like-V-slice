@@ -135,7 +135,7 @@ class CacheSystem
 			}
 		}
 		#if cpp
-		cpp.vm.Gc.compact();
+		cpp.vm.Gc.run(true);
 		#end
 	}
 
