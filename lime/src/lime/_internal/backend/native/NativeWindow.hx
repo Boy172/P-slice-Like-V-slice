@@ -520,6 +520,19 @@ class NativeWindow
 		}
 	}
 
+	public function setBufferSize(width:Int, height:Int):Bool
+	{
+		if (handle != null)
+		{
+			#if (!macro && lime_cffi)
+			return NativeCFFI.lime_window_set_buffer_size(handle, width, height);
+			#else
+			return false;
+			#end
+		}
+		return false;
+	}
+
 	public function setMinSize(width:Int, height:Int):Void
 	{
 		if (handle != null)

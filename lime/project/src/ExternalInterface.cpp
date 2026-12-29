@@ -1639,6 +1639,12 @@ namespace lime
 		targetWindow->Resize(width, height);
 	}
 
+	bool lime_window_set_buffer_size(value window, int width, int height)
+	{
+		Window *targetWindow = (Window *)val_data(window);
+		return targetWindow->SetBufferSize(width, height);
+	}
+
 	void lime_window_set_minimum_size(value window, int width, int height)
 	{
 		Window *targetWindow = (Window *)val_data(window);
@@ -2033,6 +2039,7 @@ namespace lime
 	DEFINE_PRIME3v(lime_window_move);
 	DEFINE_PRIME3v(lime_window_read_pixels);
 	DEFINE_PRIME3v(lime_window_resize);
+	DEFINE_PRIME3(lime_window_set_buffer_size);
 	DEFINE_PRIME3v(lime_window_set_minimum_size);
 	DEFINE_PRIME3v(lime_window_set_maximum_size);
 	DEFINE_PRIME2(lime_window_set_borderless);

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - lime-bgfx
+      - dynamic-resolution
   workflow_dispatch:
 
 permissions:
@@ -31,7 +32,7 @@ jobs:
         id: state
         shell: bash
         run: |
-          if [ -f lime/.opengl-1 ]; then
+          if [ -f lime/.opengl-2 ]; then
             echo "done=true" >> "$GITHUB_OUTPUT"
           else
             echo "done=false" >> "$GITHUB_OUTPUT"
@@ -51,6 +52,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/lime-build"
           rm -rf ndll/Android
+          for f in project/src/ui/Window.cpp project/include/ui/Window.h project/src/ExternalInterface.cpp; do
+            cp "$GITHUB_WORKSPACE/lime/$f" "$f"
+          done
           if [ -f project/lib/openal-files.xml ]; then
             grep -q 'value="-std=c++20"' project/lib/openal-files.xml || sed -i 's#\(<compilerflag value="-Wno-switch" if="android" />\)#\1\n        <compilerflag value="-std=c++20" if="android || linux" />\n        <compilerflag value="/std:c++20" if="windows" />#' project/lib/openal-files.xml
           fi
@@ -101,13 +105,14 @@ jobs:
           for f in liblime-64.so liblime-v7.so; do
             test -f "$NEW/$f" || { echo "No se genero $f"; exit 1; }
             grep -aq 'lime_gl_' "$NEW/$f" || { echo "$f no trae OpenGL"; exit 1; }
+            grep -aq 'lime_window_set_buffer_size' "$NEW/$f" || { echo "$f no trae lime_window_set_buffer_size"; exit 1; }
             if grep -aq 'lime_bgfx_alloc__prime' "$NEW/$f"; then echo "$f todavia trae BGFX"; exit 1; fi
           done
           rm -rf lime/ndll/Android
           cp -r "$NEW" lime/ndll/Android
           sed -i 's#<!-- <define name="lime-opengles" if="mobile" /> -->#<define name="lime-opengles" if="android" />#' lime/include.xml
           grep -n '<define name="lime-opengles" if="android" />' lime/include.xml || { echo "No se pudo activar OpenGL en include.xml"; exit 1; }
-          echo "$LIME_COMMIT" > lime/.opengl-1
+          echo "$LIME_COMMIT" > lime/.opengl-2
 
       - name: Guardar en la rama
         if: steps.state.outputs.done != 'true'
@@ -115,7 +120,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f lime/ndll/Android lime/include.xml lime/.opengl-1
+          git add -f lime/ndll/Android lime/include.xml lime/.opengl-2
           git commit -m "Android sin BGFX: nativos de Lime con OpenGL"
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"

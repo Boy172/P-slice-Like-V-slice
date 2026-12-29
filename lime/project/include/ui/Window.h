@@ -73,6 +73,7 @@ namespace lime
 		void Move(int x, int y);
 		void ReadPixels(ImageBuffer *buffer, Rectangle *rect);
 		void Resize(int width, int height);
+		bool SetBufferSize(int width, int height);
 		void SetMinimumSize(int width, int height);
 		void SetMaximumSize(int width, int height);
 		bool SetBorderless(bool borderless);

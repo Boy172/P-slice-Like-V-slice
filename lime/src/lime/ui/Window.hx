@@ -250,6 +250,19 @@ class Window
 		__backend.readPixelsAsync(rect, callback);
 	}
 
+	/**
+		Changes the native surface buffer size without changing the logical window size.
+		Currently supported by Lime's Android native backend.
+	**/
+	public function setBufferSize(width:Int, height:Int):Bool
+	{
+		#if (js && html5)
+		return false;
+		#else
+		return __backend.setBufferSize(width, height);
+		#end
+	}
+
 	public function resize(width:Int, height:Int):Void
 	{
 		if (width < __minWidth)

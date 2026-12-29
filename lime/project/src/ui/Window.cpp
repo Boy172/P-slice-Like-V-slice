@@ -6,6 +6,9 @@
 #include <bindings/bgfx/BGFXBindings.h>
 #endif
 #include <cstring>
+#if defined(ANDROID)
+#include <android/native_window.h>
+#endif
 #include <system/System.h>
 #include <ui/Window.h>
 #include <vector>
@@ -513,6 +516,36 @@ namespace lime
 	void Window::Resize(int width, int height)
 	{
 		SDL_SetWindowSize(sdlWindow, width, height);
+	}
+
+	bool Window::SetBufferSize(int width, int height)
+	{
+#if defined(ANDROID)
+		if (!sdlWindow || width < 64 || height < 64)
+			return false;
+
+		SDL_PropertiesID properties = SDL_GetWindowProperties(sdlWindow);
+		if (!SDL_LockProperties(properties))
+			return false;
+
+		ANativeWindow *nativeWindow = (ANativeWindow *)SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
+		if (nativeWindow)
+			ANativeWindow_acquire(nativeWindow);
+		SDL_UnlockProperties(properties);
+		if (!nativeWindow)
+			return false;
+
+		// Preserve logical window and input dimensions; Android's compositor scales
+		// this smaller native buffer to the physical display.
+		const int format = ANativeWindow_getFormat(nativeWindow);
+		const bool resized = ANativeWindow_setBuffersGeometry(nativeWindow, width, height, format) == 0;
+		ANativeWindow_release(nativeWindow);
+		return resized;
+#else
+		(void)width;
+		(void)height;
+		return false;
+#endif
 	}
 
 	void Window::SetMinimumSize(int width, int height)

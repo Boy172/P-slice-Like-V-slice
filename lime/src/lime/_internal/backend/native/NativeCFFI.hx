@@ -171,6 +171,7 @@ class NativeCFFI
 	private static final lime_window_move = Prime.load("lime", "lime_window_move", "oiiv");
 	private static final lime_window_read_pixels = Prime.load("lime", "lime_window_read_pixels", "ooov");
 	private static final lime_window_resize = Prime.load("lime", "lime_window_resize", "oiiv");
+	private static final lime_window_set_buffer_size = Prime.load("lime", "lime_window_set_buffer_size", "oiib");
 	private static final lime_window_set_minimum_size = Prime.load("lime", "lime_window_set_minimum_size", "oiiv");
 	private static final lime_window_set_maximum_size = Prime.load("lime", "lime_window_set_maximum_size", "oiiv");
 	private static final lime_window_set_borderless = Prime.load("lime", "lime_window_set_borderless", "obb");
@@ -360,6 +361,7 @@ class NativeCFFI
 	private static final lime_window_move = CFFI.load("lime", "lime_window_move", 3);
 	private static final lime_window_read_pixels = CFFI.load("lime", "lime_window_read_pixels", 3);
 	private static final lime_window_resize = CFFI.load("lime", "lime_window_resize", 3);
+	private static final lime_window_set_buffer_size = CFFI.load("lime", "lime_window_set_buffer_size", 3);
 	private static final lime_window_set_minimum_size = CFFI.load("lime", "lime_window_set_minimum_size", 3);
 	private static final lime_window_set_maximum_size = CFFI.load("lime", "lime_window_set_maximum_size", 3);
 	private static final lime_window_set_borderless = CFFI.load("lime", "lime_window_set_borderless", 2);
