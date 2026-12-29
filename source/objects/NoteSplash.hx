@@ -279,6 +279,8 @@ class NoteSplash extends FlxSprite
 			}
 		}
 		rgbShader.copyValues(tempShader);
+		var recolor = Note.rgbActive() || noteData < 0 ? null : backend.NoteColors.recolorShader(noteData % Note.colArray.length);
+		shader = recolor != null ? recolor : rgbShader.shader;
 		if (!config.allowPixel) rgbShader.pixelAmount = 1;
 		else if (PlayState.isPixelStage) rgbShader.pixelAmount = 6;
 

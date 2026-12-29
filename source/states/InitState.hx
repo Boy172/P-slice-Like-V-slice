@@ -56,6 +56,7 @@ class InitState extends MusicBeatState
 		trace("Loading game settings");
 		ClientPrefs.loadPrefs();
 		backend.RenderResolution.apply();
+		backend.NoteColors.apply();
 		FlxG.signals.preStateCreate.add(CacheSystem.onStateCreated);
 
 		trace("Loading translations");

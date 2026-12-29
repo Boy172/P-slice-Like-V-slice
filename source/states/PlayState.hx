@@ -2087,6 +2087,9 @@ override public function update(elapsed:Float)
 		FlxG.camera.followLerp = 0;
 	callOnScripts('onUpdate', [elapsed]);
 
+	if (!paused)
+		backend.NoteColors.update(elapsed);
+
 	super.update(elapsed);
 
 	setOnScripts('curDecStep', curDecStep);

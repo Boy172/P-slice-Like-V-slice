@@ -188,7 +188,7 @@ class StrumNote extends FlxSprite
 			return false;
 		#end
 		return Std.isOfType(FlxG.state, states.PlayState) || Std.isOfType(FlxG.state, states.editors.ChartingState)
-			|| (FlxG.state != null && Std.isOfType(FlxG.state.subState, options.VisualsSettingsSubState));
+			|| (FlxG.state != null && (Std.isOfType(FlxG.state.subState, options.VisualsSettingsSubState) || Std.isOfType(FlxG.state.subState, options.NoteColorsMenu)));
 	}
 
 	function addConfirmAnimations(dir:String):Void
@@ -427,7 +427,7 @@ class StrumNote extends FlxSprite
 		}
 		else if(rgbShader != null)
 		{
-			rgbShader.fallback = name != 'static' ? shaders.HueRecolor.forLane(noteData) : null;
+			rgbShader.fallback = name != 'static' ? backend.NoteColors.recolorShader(noteData) : null;
 			rgbShader.enabled = false;
 		}
 	}

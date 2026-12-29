@@ -280,7 +280,7 @@ class Note extends FlxSprite
 		if(noteData > -1)
 		{
 			rgbShader = new RGBShaderReference(this, initializeGlobalRGBShader(noteData));
-			rgbShader.fallback = shaders.HueRecolor.forLane(noteData);
+			rgbShader.fallback = backend.NoteColors.recolorShader(noteData);
 			if(!Note.rgbActive()) rgbShader.enabled = false;
 			texture = '';
 

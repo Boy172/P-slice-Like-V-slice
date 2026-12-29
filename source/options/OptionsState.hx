@@ -122,7 +122,7 @@ class OptionsState extends MusicBeatState
 		switch (label)
 		{
 			case 'Note Colors':
-				openSubState(new options.NotesColorSubState());
+				openSubState(new options.NoteColorsMenu());
 			case 'Controls':
 				if (controls.mobileC)
 				{
