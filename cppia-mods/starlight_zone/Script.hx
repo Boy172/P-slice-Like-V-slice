@@ -1,19 +1,17 @@
-// Too Slow (Dside redux) en cppia. Este modulo se compila a starlight_zone.cppia
-// y va en mods/<tu mod>/stages/starlight_zone.cppia
+// Too Slow (Dside Redux) - entrada CPPia para P-Slice Like V-Slice.
+// Compilar este modulo como stages/starlight_zone.cppia.
+// HUD Fade ya esta cubierto por scripts/NMVEvents.hx, que se conserva sin cambios.
 class Script
 {
-	// El orden importa: es el orden en que el motor llama a cada parte
-	static function main()
-	{
-		new TSStage();
-		new TSEggNote();
-		new TSNoteWarning();
-		new TSExeHud();
-		new TSForceRgb();
-		new TSLyrics();
-		new TSOpponentMiss();
-		new TSStrums();
-		new TSEvents();
-		new TSEngineEvents();
-	}
+    static function main():Void
+    {
+        new TSStage();
+        new TSEggNote();
+        new TSNoteWarning();
+        new TSExeHud();
+        new TSForceRgb();
+        new TSLyrics();
+        new TSOpponentMiss();
+        new TSStrums();
+    }
 }
