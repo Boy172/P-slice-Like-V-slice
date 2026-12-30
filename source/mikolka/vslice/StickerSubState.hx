@@ -3,11 +3,12 @@ package mikolka.vslice;
 import mikolka.compatibility.ModsHelper;
 import mikolka.vslice.components.crash.UserErrorSubstate;
 import mikolka.compatibility.VsliceOptions;
+import mikolka.funkin.utils.HapticUtil;
+import flixel.FlxCamera;
 
 import flixel.FlxSprite;
 import haxe.Json;
 import lime.utils.Assets;
-// import flxtyped group
 import flixel.group.FlxGroup.FlxTypedGroup;
 import flixel.util.FlxTimer;
 import flixel.FlxG;
@@ -23,86 +24,50 @@ import flixel.FlxState;
 using Lambda;
 using mikolka.funkin.IteratorTools;
 
-
-
 class StickerSubState extends MusicBeatSubstate
 {
   public static var STICKER_SET = "stickers-set-1";
   public static var STICKER_PACK = "all";
   public var grpStickers:FlxTypedGroup<StickerSprite>;
+  public static var transitionSprite:StickerTransitionSprite = null;
+  var claimed:Bool = false;
 
-  // yes... a damn OpenFL sprite!!!
   public var dipshit:Sprite;
 
-  /**
-   * The state to switch to after the stickers are done.
-   * This is a FUNCTION so we can pass it directly to `FlxG.switchState()`,
-   * and we can add constructor parameters in the caller.
-   */
   var targetState:StickerSubState->FlxState;
 
-  // what "folders" to potentially load from (as of writing only "keys" exist)
   var soundSelections:Array<String> = [];
-  // what "folder" was randomly selected
   var soundSelection:String = "";
   var sounds:Array<String> = [];
 
   public function new(?oldStickers:Array<StickerSprite>, ?targetState:StickerSubState->FlxState):Void
   {
-    //controls.isInSubstate = true;
     super();
 
     this.targetState = (targetState == null) ? ((sticker) -> new MainMenuState()) : targetState;
 
-    // todo still
-    // make sure that ONLY plays mp3/ogg files
-    // if there's no mp3/ogg file, then it regenerates/reloads the random folder
-
     var assetsInList = openfl.utils.Assets.list();
+    var soundRoot:String = 'assets/shared/sounds/stickersounds/';
 
-    var soundFilterFunc = function(a:String) {
-      return a.startsWith('assets/shared/sounds/stickersounds/');
-    };
-
-    soundSelections = assetsInList.filter(soundFilterFunc);
-    soundSelections = soundSelections.map(function(a:String) {
-      return a.replace('assets/shared/sounds/stickersounds/', '').split('/')[0];
-    });
-
-    // cracked cleanup... yuchh...
-    for (i in soundSelections)
+    for (a in assetsInList)
     {
-      while (soundSelections.contains(i))
-      {
-        soundSelections.remove(i);
-      }
-      soundSelections.push(i);
+      if (!a.startsWith(soundRoot)) continue;
+      var folder:String = a.substr(soundRoot.length).split('/')[0];
+      if (!soundSelections.contains(folder)) soundSelections.push(folder);
     }
-
-    trace(soundSelections);
 
     soundSelection = FlxG.random.getObject(soundSelections);
 
-    var filterFunc = function(a:String) {
-      return a.startsWith('assets/shared/sounds/stickersounds/' + soundSelection + '/');
-    };
-    var assetsInList3 = openfl.utils.Assets.list();
-    sounds = assetsInList3.filter(filterFunc);
-    for (i in 0...sounds.length)
+    for (a in assetsInList)
     {
-      sounds[i] = sounds[i].replace('assets/shared/sounds/', '');
-      sounds[i] = sounds[i].substring(0, sounds[i].lastIndexOf('.'));
+      if (!a.startsWith(soundRoot + soundSelection + '/')) continue;
+      var name:String = a.replace('assets/shared/sounds/', '');
+      sounds.push(name.substring(0, name.lastIndexOf('.')));
     }
 
-    trace(sounds);
+    if (transitionSprite == null) transitionSprite = new StickerTransitionSprite();
 
     grpStickers = new FlxTypedGroup<StickerSprite>();
-    add(grpStickers);
-
-    // makes the stickers on the most recent camera, which is more often than not... a UI camera!!
-    // grpStickers.cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
-    grpStickers.cameras = FlxG.cameras.list;
-
     if (oldStickers != null)
     {
       for (sticker in oldStickers)
@@ -118,15 +83,7 @@ class StickerSubState extends MusicBeatSubstate
 
   public function degenStickers():Void
   {
-    grpStickers.cameras = FlxG.cameras.list;
-
-    /*
-      if (dipshit != null)
-      {
-        FlxG.removeChild(dipshit);
-        dipshit = null;
-      }
-     */
+    claimed = true;
 
     if (grpStickers.members == null || grpStickers.members.length == 0)
     {
@@ -135,16 +92,14 @@ class StickerSubState extends MusicBeatSubstate
       return;
     }
 
+    transitionSprite.insert();
+    transitionSprite.setupStickers(grpStickers);
+
     for (ind => sticker in grpStickers.members)
     {
       new FlxTimer().start(sticker.timing, _ -> {
         sticker.visible = false;
-        var daSound:String = FlxG.random.getObject(sounds);
-        #if !LEGACY_PSYCH
-        new FlxSound().loadEmbedded(Paths.sound(daSound)).play();
-        #else
-        new FlxSound().loadEmbedded(Paths.sound(daSound,"shared")).play();
-        #end
+        popSound();
 
         if (grpStickers == null || ind == grpStickers.members.length - 1)
         {
@@ -158,6 +113,8 @@ class StickerSubState extends MusicBeatSubstate
 
   function regenStickers():Void
   {
+    transitionSprite.insert();
+
     if (grpStickers.members.length > 0)
     {
       grpStickers.clear();
@@ -166,10 +123,6 @@ class StickerSubState extends MusicBeatSubstate
     trace("Collecting stickers...");
     trace("Current mod: "+ModsHelper.getActiveMod());
     var stickers:StickerInfo = null;
-
-    // var globalMods = Mods.getGlobalMods().map(s -> "mods/"+s);
-    // globalMods.pushUnique("mods/"+Mods.currentModDirectory);
-    // globalMods.push("assets/shared"); // base stickers
 
       #if sys
       #if !LEGACY_PSYCH
@@ -200,35 +153,26 @@ class StickerSubState extends MusicBeatSubstate
       var infoObj = new StickerInfo(STICKER_SET);
           stickers = infoObj;
       #end
-    // sticker group -> array of sticker names
+
+    var stickerNames:Array<String> = [];
+    if (stickers != null)
+    {
+      var stickerPack:Array<String> = stickers.getPack(STICKER_PACK);
+      if (stickerPack == null) stickerPack = stickers.stickers.keys().array();
+      for (x in stickerPack) stickerNames = stickerNames.concat(stickers.getStickers(x));
+    }
+
+    function makeSticker():StickerSprite
+    {
+      if (stickers == null) return new StickerSprite(0, 0, null, "justBf");
+      return new StickerSprite(0, 0, STICKER_SET, FlxG.random.getObject(stickerNames));
+    }
 
     var xPos:Float = -100;
     var yPos:Float = -100;
     while (xPos <= FlxG.width)
     {
-      // A little complicateb block, so let me explain:
-      var sticky:StickerSprite = null;
-      // Determinate if we actually have a valid set.
-      if(stickers != null){
-
-        // Select subsets defined by STICKER_PACK collection in the above "StickerSet"
-        var stickerPack:Array<String> = stickers.getPack(STICKER_PACK);
-        if(stickerPack == null){
-          stickerPack = stickers.stickers.keys().array();
-        }
-        // get all stickers from all subsets defined by "all" collection
-        var stickerSetCollection:Array<String> = [];
-        for(x in stickerPack){
-          stickerSetCollection = stickerSetCollection.concat(stickers.getStickers(x));
-        }
-
-        // get a random sticker 
-        var sticker:String = FlxG.random.getObject(stickerSetCollection);
-        sticky = new StickerSprite(0, 0, STICKER_SET, sticker);
-      }
-      else {
-        sticky = new StickerSprite(0, 0, null, "justBf");
-      }
+      var sticky:StickerSprite = makeSticker();
       sticky.visible = false;
 
       sticky.x = xPos;
@@ -250,34 +194,14 @@ class StickerSubState extends MusicBeatSubstate
 
     FlxG.random.shuffle(grpStickers.members);
 
-    // var stickerCount:Int = 0;
+    var lastSticker:StickerSprite = makeSticker();
+    lastSticker.visible = false;
+    lastSticker.updateHitbox();
+    lastSticker.angle = 0;
+    lastSticker.screenCenter();
+    grpStickers.add(lastSticker);
+    transitionSprite.setupStickers(grpStickers);
 
-    // for (w in 0...6)
-    // {
-    //   var xPos:Float = FlxG.width * (w / 6);
-    //   for (h in 0...6)
-    //   {
-    //     var yPos:Float = FlxG.height * (h / 6);
-    //     var sticker = grpStickers.members[stickerCount];
-    //     xPos -= sticker.width / 2;
-    //     yPos -= sticker.height * 0.9;
-    //     sticker.x = xPos;
-    //     sticker.y = yPos;
-
-    //     stickerCount++;
-    //   }
-    // }
-
-    // for (ind => sticker in grpStickers.members)
-    // {
-    //   sticker.x = (ind % 8) * sticker.width;
-    //   var yShit:Int = Math.floor(ind / 8);
-    //   sticker.y += yShit * sticker.height;
-    //   // scales it juuuust a smidge
-    //   sticker.y += 20 * yShit;
-    // }
-
-    // another damn for loop... apologies!!!
     for (ind => sticker in grpStickers.members)
     {
       sticker.timing = FlxMath.remapToRange(ind, 0, grpStickers.members.length, 0, 0.9);
@@ -286,16 +210,10 @@ class StickerSubState extends MusicBeatSubstate
         if (grpStickers == null) return;
 
         sticker.visible = true;
-        var daSound:String = FlxG.random.getObject(sounds);
-        #if !LEGACY_PSYCH
-        new FlxSound().loadEmbedded(Paths.sound(daSound)).play();
-        #else
-        new FlxSound().loadEmbedded(Paths.sound(daSound,"shared")).play();
-        #end
+        popSound();
 
         var frameTimer:Int = FlxG.random.int(0, 2);
 
-        // always make the last one POP
         if (ind == grpStickers.members.length - 1) frameTimer = 2;
 
         new FlxTimer().start((1 / 24) * frameTimer, _ -> {
@@ -310,20 +228,13 @@ class StickerSubState extends MusicBeatSubstate
             FlxTransitionableState.skipNextTransIn = true;
             FlxTransitionableState.skipNextTransOut = true;
 
-            // I think this grabs the screen and puts it under the stickers?
-            // Leaving this commented out rather than stripping it out because it's cool...
-            /*
-              dipshit = new Sprite();
-              var scrn:BitmapData = new BitmapData(FlxG.width, FlxG.height, true, 0x00000000);
-              var mat:Matrix = new Matrix();
-              scrn.draw(grpStickers.cameras[0].canvas, mat);
-
-              var bitmap:Bitmap = new Bitmap(scrn);
-
-              dipshit.addChild(bitmap);
-              // FlxG.addChildBelowMouse(dipshit);
-             */
+            FlxG.signals.postStateSwitch.addOnce(() -> {
+              new FlxTimer().start(1.5, _ -> {
+                if (!claimed) transitionSprite.clear(grpStickers);
+              });
+            });
              if(subState != null){
+              transitionSprite.clear(grpStickers);
               subStateClosed.addOnce(s -> {
                 FlxG.switchState(mikolka.vslice.scripting.StateRegistry.resolve(targetState(this)));
               });
@@ -338,29 +249,33 @@ class StickerSubState extends MusicBeatSubstate
       return FlxSort.byValues(ord, a.timing, b.timing);
     });
 
-    // centers the very last sticker
-    var lastOne:StickerSprite = grpStickers.members[grpStickers.members.length - 1];
-    lastOne.updateHitbox();
-    lastOne.angle = 0;
-    lastOne.screenCenter();
-
     STICKER_SET = "stickers-set-1";
     STICKER_PACK = "all";
     #if !LEGACY_PSYCH
-    Mods.loadTopMod(); // We won't be messing with mods from here on
+    Mods.loadTopMod();
     #else
     WeekData.loadTheFirstEnabledMod();
     #end
   }
 
+  function popSound():Void
+  {
+    if (sounds.length > 0)
+    {
+      var daSound:String = FlxG.random.getObject(sounds);
+      #if !LEGACY_PSYCH
+      FlxG.sound.play(Paths.sound(daSound)).persist = true;
+      #else
+      FlxG.sound.play(Paths.sound(daSound, "shared")).persist = true;
+      #end
+    }
+    HapticUtil.vibrate(0, 0.01, Constants.MIN_VIBRATION_AMPLITUDE * 0.5);
+  }
+
   override public function update(elapsed:Float):Void
   {
     super.update(elapsed);
-
-    // if (FlxG.keys.justPressed.ANY)
-    // {
-    //   regenStickers();
-    // }
+    transitionSprite.update(elapsed);
   }
 
   var switchingState:Bool = false;
@@ -368,14 +283,87 @@ class StickerSubState extends MusicBeatSubstate
   override public function close():Void
   {
     if (switchingState) return;
+    transitionSprite.clear(grpStickers);
     super.close();
   }
 
   override public function destroy():Void
   {
-    //controls.isInSubstate = false;
     if (switchingState) return;
+    transitionSprite.clear(grpStickers);
     super.destroy();
+    if (grpStickers != null)
+    {
+      grpStickers.destroy();
+      grpStickers = null;
+    }
+  }
+}
+
+@:access(flixel.FlxCamera)
+class StickerTransitionSprite extends openfl.display.Sprite
+{
+  public var stickersCamera:FlxCamera;
+  public var grpStickers:FlxTypedGroup<StickerSprite>;
+
+  public function new():Void
+  {
+    super();
+    visible = false;
+    stickersCamera = new FlxCamera();
+    stickersCamera.bgColor = 0x00000000;
+    addChild(stickersCamera.flashSprite);
+    FlxG.signals.gameResized.add((_, _) -> this.onResize());
+    scrollRect = new openfl.geom.Rectangle();
+    onResize();
+  }
+
+  public function update(elapsed:Float):Void
+  {
+    stickersCamera.visible = visible;
+    if (!visible || grpStickers == null) return;
+
+    grpStickers.update(elapsed);
+    stickersCamera.update(elapsed);
+    stickersCamera.clearDrawStack();
+    stickersCamera.canvas.graphics.clear();
+    grpStickers.draw();
+    stickersCamera.render();
+  }
+
+  public function insert():Void
+  {
+    FlxG.addChildBelowMouse(this, 1);
+    visible = true;
+    onResize();
+  }
+
+  public function clear(?owner:FlxTypedGroup<StickerSprite>):Void
+  {
+    if (owner != null && grpStickers != null && grpStickers != owner) return;
+    FlxG.removeChild(this);
+    visible = false;
+    grpStickers = null;
+    stickersCamera.clearDrawStack();
+    stickersCamera.canvas.graphics.clear();
+  }
+
+  public function onResize():Void
+  {
+    x = y = 0;
+    scaleX = 1;
+    scaleY = 1;
+
+    __scrollRect.setTo(0, 0, FlxG.camera._scrollRect.scrollRect.width, FlxG.camera._scrollRect.scrollRect.height);
+
+    stickersCamera.onResize();
+    stickersCamera._scrollRect.scrollRect = scrollRect;
+  }
+
+  public function setupStickers(group:FlxTypedGroup<StickerSprite>):Void
+  {
+    grpStickers = group;
+    grpStickers.camera = stickersCamera;
   }
 }
 
@@ -411,8 +399,6 @@ class StickerInfo
   {
     var json = Json.parse(Paths.getTextFromFile('images/transitionSwag/${StickerSubState.STICKER_SET}/stickers.json'));
 
-    // doin this dipshit nonsense cuz i dunno how to deal with casting a json object with
-    // a dash in its name (sticker-packs)
     var jsonInfo:StickerShit = cast json;
 
     this.name = jsonInfo.name;
@@ -428,7 +414,6 @@ class StickerInfo
       stickerPacks.set(field, cast stickerStuff);
     }
 
-    // creates a similar for loop as before but for the stickers
     stickers = new Map<String, Array<String>>();
 
     for (field in Reflect.fields(json.stickers))
@@ -451,7 +436,6 @@ class StickerInfo
   }
 }
 
-// somethin damn cute just for the json to cast to!
 typedef StickerShit =
 {
   name:String,

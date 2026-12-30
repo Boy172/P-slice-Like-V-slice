@@ -39,18 +39,13 @@ import mikolka.funkin.players.*;
 import mikolka.funkin.players.PlayerData.PlayerFreeplayDJData;
 import mikolka.funkin.custom.VsliceSubState as MusicBeatSubState;
 
-
-/**
- * The state for the results screen after a song or week is finished.
- */
-//TODO  documented?
 class ResultState extends MusicBeatSubState
 {
   final params:ResultsStateParams;
 
   final rank:ScoringRank;
   final songName:FlxBitmapText;
-  final difficulty:FlxBitmapText; //? turned this to text
+  final difficulty:FlxSprite;
   final clearPercentSmall:ClearPercentCounter;
 
   final maskShaderSongName:LeftMaskShader = new LeftMaskShader();
@@ -82,6 +77,8 @@ class ResultState extends MusicBeatSubState
   var playerCharacterId:Null<String>;
 
   var rankBg:FunkinSprite;
+  var blackTopBar:FlxSprite = new FlxSprite();
+  var leaving:Bool = false;
   final cameraBG:FunkinCamera;
   final cameraScroll:FunkinCamera;
   final cameraEverything:FunkinCamera;
@@ -95,27 +92,35 @@ class ResultState extends MusicBeatSubState
     rank = Scoring.calculateRank(params.scoreData) ?? SHIT;
 
     cameraBG = new FunkinCamera('resultsBG', 0, 0, FlxG.width, FlxG.height);
-    cameraScroll = new FunkinCamera('resultsScroll', 0, 0, FlxG.width, FlxG.height);
+    cameraScroll = new FunkinCamera('resultsScroll', 0, 0, FlxG.width, Math.round(FlxG.height * 1.2));
     cameraEverything = new FunkinCamera('resultsEverything', 0, 0, FlxG.width, FlxG.height);
 
-    // We build a lot of this stuff in the constructor, then place it in create().
-    // This prevents having to do `null` checks everywhere.
-
-    var fontLetters:String = "AaBbCcDdEeFfGgHhiIJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz:1234567890";
-    songName = new FlxBitmapText(FlxBitmapFont.fromMonospace(Paths.image("resultScreen/tardlingSpritesheet"), fontLetters, FlxPoint.get(49, 62)));
+    var fontLetters:String = "AaBbCcDdEeFfGgHhiIJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz:1234567890().-";
+    songName = new FlxBitmapText(FlxBitmapFont.fromMonospace(Paths.image("resultScreen/tardlingSpritesheet"), fontLetters, FlxPoint.get(49, 61)));
     songName.text = params.title;
     songName.letterSpacing = -15;
     songName.angle = -4.4;
     songName.zIndex = 1000;
-    var difColor = PlayState.storyDifficultyColor; //? support for difficulty text
-    var fractal = difColor.redFloat*0.33;
-    difColor.greenFloat = Math.max(difColor.greenFloat,fractal);
+    songName.visible = false;
 
-    difficulty = new FlxBitmapText(FlxBitmapFont.fromMonospace(Paths.image("resultScreen/tardlingSpritesheet"), fontLetters, FlxPoint.get(49, 62)));
-    difficulty.text = FreeplayHelpers.getDifficultyName();
-    difficulty.color = difColor;
-    difficulty.letterSpacing = -11; //!!!
-    difficulty.angle = -4.4;
+    var diffImage:String = 'resultScreen/diff_${FreeplayHelpers.getDifficultyName().toLowerCase()}';
+    if (Paths.exists('images/$diffImage.png'))
+    {
+      difficulty = new FlxSprite(555 + MobileScaleMode.gameNotchSize.x);
+      difficulty.loadGraphic(Paths.image(diffImage));
+      difficulty.shader = maskShaderDifficulty;
+    }
+    else
+    {
+      var difColor = PlayState.storyDifficultyColor;
+      difColor.greenFloat = Math.max(difColor.greenFloat, difColor.redFloat * 0.33);
+      var diffText:FlxBitmapText = new FlxBitmapText(FlxBitmapFont.fromMonospace(Paths.image("resultScreen/tardlingSpritesheet"), fontLetters, FlxPoint.get(49, 61)));
+      diffText.text = FreeplayHelpers.getDifficultyName();
+      diffText.color = difColor;
+      diffText.letterSpacing = -11;
+      diffText.angle = -4.4;
+      difficulty = diffText;
+    }
     difficulty.zIndex = 1000;
 
     clearPercentSmall = new ClearPercentCounter(FlxG.width / 2 + 300, FlxG.height / 2 - 100, 100, true);
@@ -149,15 +154,13 @@ class ResultState extends MusicBeatSubState
     else{
       playerCharacterId = "bf";
     }
-    //? moved this line so we can edit it in debug options
   }
 
   override function create():Void
   {
     if (FlxG.sound.music != null) FlxG.sound.music.stop();
 
-    // We need multiple cameras so we can put one at an angle.
-    cameraScroll.angle = -3.8;
+    cameraScroll.canvas.rotation = -3.8;
 
     cameraBG.bgColor = FlxColor.MAGENTA;
     cameraScroll.bgColor = FlxColor.TRANSPARENT;
@@ -170,7 +173,6 @@ class ResultState extends MusicBeatSubState
     FlxG.cameras.setDefaultDrawTarget(cameraEverything, true);
     this.camera = cameraEverything;
 
-    // Reset the camera zoom on the results screen.
     FlxG.camera.zoom = 1.0;
 
     var bg:FlxSprite = FlxGradient.createGradientFlxSprite(FlxG.width, FlxG.height, [0xFFFECC5C, 0xFFFDC05C], 90);
@@ -182,10 +184,8 @@ class ResultState extends MusicBeatSubState
     bgFlash.scrollFactor.set();
     bgFlash.visible = false;
     bgFlash.zIndex = 20;
-    // bgFlash.cameras = [cameraBG];
     add(bgFlash);
 
-    // The sound system which falls into place behind the score text. Plays every time!
     var soundSystem:FlxSprite = FunkinSprite.createSparrow(-15+ MobileScaleMode.gameNotchSize.x, -180, 'resultScreen/soundSystem');
     soundSystem.animation.addByPrefix("idle", "sound system", 24, false);
     soundSystem.visible = false;
@@ -196,23 +196,17 @@ class ResultState extends MusicBeatSubState
     soundSystem.zIndex = 1100;
     add(soundSystem);
 
-    // Fetch playable character data. Default to BF on the results screen if we can't find it.
-    //? changed a little code here
-
     
     var playerCharacter:Null<PlayableCharacter> = PlayerRegistry.instance.fetchEntry(playerCharacterId ?? 'bf');
 
-    //trace('Got playable character: ${playerCharacter?.getName()}');
-    // Query JSON data based on the rank, then use that to build the animation(s) the player sees.
     var playerAnimationDatas:Array<PlayerResultsAnimationData> = playerCharacter != null ? playerCharacter.getResultsAnimationDatas(rank) : [];
 
     for (animData in playerAnimationDatas)
     {
       if (animData == null) continue;
 
-      //? Rework available flags
       switch (animData.filter){
-        case ""|"both"|null: // Do nothing 
+        case ""|"both"|null:
         case "naughty":
           if(!VsliceOptions.NAUGHTYNESS) continue;        
         case "safe":
@@ -237,20 +231,13 @@ class ResultState extends MusicBeatSubState
       switch (animData.renderType)
       {
         case 'animateatlas':
-          //? Scaling offsets because Pico decided to be annoying
 
-          // var xDiff = offsets[0] - (offsets[0]* (animData.scale ?? 1.0));
-          // var yDiff = offsets[1] - (offsets[1]* (animData.scale ?? 1.0));
-          // offsets[0] -= xDiff*1.8;
-          // offsets[1] -= yDiff*1.8;
-
-          var animation:FlxAtlasSprite = new FlxAtlasSprite(offsets[0] + MobileScaleMode.gameNotchSize.x, offsets[1], animPath);
+          var animation:FlxAtlasSprite = new FlxAtlasSprite(offsets[0] + (MobileScaleMode.gameCutoutSize.x / 2), offsets[1], animPath);
           animation.zIndex = animData.zIndex ?? 500;
           animation.scale.set(animData.scale ?? 1.0, animData.scale ?? 1.0);
 
           if (!(animData.looped ?? true))
             {
-              // Animation is not looped.
               animation.onAnimationComplete.add((_name:String) -> {
                 trace("AHAHAH 2");
                 if (animation != null)
@@ -265,7 +252,7 @@ class ResultState extends MusicBeatSubState
                 trace("AHAHAH 2");
                 if (animation != null)
                 {
-                  animation.playAnimation(animData.loopFrameLabel ?? '', true, false, true); // unpauses this anim, since it's on PlayOnce!
+                  animation.playAnimation(animData.loopFrameLabel ?? '', true, false, true);
                 }
               });
             }
@@ -276,14 +263,12 @@ class ResultState extends MusicBeatSubState
                 {
                   trace("AHAHAH");
                   animation.anim.curFrame = animData.loopFrame ?? 0;
-                  animation.anim.play(); // unpauses this anim, since it's on PlayOnce!
+                  animation.anim.play();
                 }
               });
             }
 
-          // Hide until ready to play.
           animation.visible = false;
-          // Queue to play.
           characterAtlasAnimations.push(
             {
               sprite: animation,
@@ -292,10 +277,9 @@ class ResultState extends MusicBeatSubState
               startFrameLabel: (animData.startFrameLabel ?? ""),
               sound: (animData.sound ?? "")
             });
-          // Add to the scene.
           add(animation);
         case 'sparrow':
-          var animation:FunkinSprite = FunkinSprite.createSparrow(offsets[0] + MobileScaleMode.gameNotchSize.x, offsets[1], animPath);
+          var animation:FunkinSprite = FunkinSprite.createSparrow(offsets[0] + (MobileScaleMode.gameCutoutSize.x / 2), offsets[1], animPath);
           animation.animation.addByPrefix('idle', '', 24, false, false, false);
 
           if (animData.loopFrame != null)
@@ -308,15 +292,12 @@ class ResultState extends MusicBeatSubState
             }
           }
 
-          // Hide until ready to play.
           animation.visible = false;
-          // Queue to play.
           characterSparrowAnimations.push(
             {
               sprite: animation,
               delay: animData.delay ?? 0.0
             });
-          // Add to the scene.
           add(animation);
       }
       }
@@ -326,29 +307,27 @@ class ResultState extends MusicBeatSubState
       }
     }
 
-    var diffSpr:String = 'diff_${params?.difficultyId ?? 'Normal'}';
-    difficulty.loadGraphic(Paths.image("resultScreen/" + diffSpr));
     add(difficulty);
 
     add(songName);
+
+    blackTopBar.loadGraphic(BitmapUtil.createResultsBar());
+    blackTopBar.y = -blackTopBar.height;
+    FlxTween.tween(blackTopBar, {y: 0}, 7 / 24, {ease: FlxEase.quartOut, startDelay: 3 / 24, onComplete: _ -> songName.visible = true});
+    blackTopBar.zIndex = 1010;
+    add(blackTopBar);
+
+    difficulty.y += (blackTopBar.height - 148);
+    clearPercentSmall.y += (blackTopBar.height - 148);
+    songName.y += (blackTopBar.height - 148);
 
     var angleRad = songName.angle * Math.PI / 180;
     speedOfTween.x = -1.0 * Math.cos(angleRad);
     speedOfTween.y = -1.0 * Math.sin(angleRad);
 
     timerThenSongName(1.0, false);
-    //! Watch out with this one 
-    //songName.shader = maskShaderSongName;
-    //difficulty.shader = maskShaderDifficulty;
 
-    // maskShaderSongName.swagMaskX = difficulty.x - 15;
-    //maskShaderDifficulty.swagMaskX = difficulty.x - 15;
-
-    var blackTopBar:FlxSprite = new FlxSprite().loadGraphic(BitmapUtil.createResultsBar());
-    blackTopBar.y = -blackTopBar.height;
-    FlxTween.tween(blackTopBar, {y: 0}, 7 / 24, {ease: FlxEase.quartOut, startDelay: 3 / 24});
-    blackTopBar.zIndex = 1010;
-    add(blackTopBar);
+    maskShaderDifficulty.swagMaskX = difficulty.x - 30;
 
     resultsAnim.animation.addByPrefix("result", "results instance 1", 24, false);
     resultsAnim.visible = false;
@@ -395,7 +374,6 @@ class ResultState extends MusicBeatSubState
     highscoreNew.frames = Paths.getSparrowAtlas("resultScreen/highscoreNew");
     highscoreNew.animation.addByPrefix("new", "highscoreAnim0", 24, false);
     highscoreNew.visible = false;
-    // highscoreNew.setGraphicSize(Std.int(highscoreNew.width * 0.8));
     highscoreNew.updateHitbox();
     highscoreNew.zIndex = 1200;
     add(highscoreNew);
@@ -419,15 +397,17 @@ class ResultState extends MusicBeatSubState
     ratingGrp.zIndex = 1200;
     add(ratingGrp);
 
-    /**
-     * NOTE: We display how many notes were HIT, not how many notes there were in total.
-     *
-     */
     var totalHit:TallyCounter = new TallyCounter(375 + MobileScaleMode.gameNotchSize.x, hStuf * 3, params.scoreData.totalNotesHit);
     ratingGrp.add(totalHit);
 
     var maxCombo:TallyCounter = new TallyCounter(375 + MobileScaleMode.gameNotchSize.x, hStuf * 4, params.scoreData.maxCombo);
     ratingGrp.add(maxCombo);
+
+    if (params.scoreData.totalNotesHit >= 1000)
+    {
+      totalHit.x -= 30;
+      maxCombo.x -= 30;
+    }
 
     hStuf += 2;
     var extraYOffset:Float = 7;
@@ -463,11 +443,9 @@ class ResultState extends MusicBeatSubState
     }
 
     new FlxTimer().start(rank.getMusicDelay(), _ -> {
-      //? Changed a little sound loading
       var introMusic:String = getMusicPath(playerCharacter, rank) + '/' + getMusicPath(playerCharacter, rank) + '-intro';
       if (Paths.exists('music/$introMusic.ogg'))
       {
-        // Play the intro music.
         FlxG.sound.music = FunkinSound.load(Paths.music(introMusic), 1.0, false, true, true, () -> {
           FunkinSound.playMusic(getMusicPath(playerCharacter, rank),
             {
@@ -515,29 +493,27 @@ class ResultState extends MusicBeatSubState
     var clearPercentFloat = Scoring.tallyCompletion(params.scoreData) * 100;
     clearPercentTarget = Math.floor(clearPercentFloat);
 
-    // Prevent off-by-one errors.
-
     clearPercentLerp = Std.int(Math.max(0, clearPercentTarget - 36));
 
     trace('Clear percent target: ' + clearPercentFloat + ', round: ' + clearPercentTarget);
 
-    var clearPercentCounter:ClearPercentCounter = new ClearPercentCounter(FlxG.width / 2 + 190, FlxG.height / 2 - 70, clearPercentLerp);
+    var clearPercentCounter:ClearPercentCounter = new ClearPercentCounter((FlxG.width / 2 + 190) + (MobileScaleMode.gameCutoutSize.x / 2), FlxG.height / 2 - 70, clearPercentLerp);
     FlxTween.tween(clearPercentCounter, {curNumber: clearPercentTarget}, 58 / 24,
       {
         ease: FlxEase.quartOut,
         onUpdate: _ -> {
-          // Only play the tick sound if the number increased.
           if (clearPercentLerp != clearPercentCounter.curNumber)
           {
             clearPercentLerp = clearPercentCounter.curNumber;
             FunkinSound.playOnce(Paths.sound('scrollMenu'));
+            HapticUtil.vibrate(0, 0.01);
           }
         },
         onComplete: _ -> {
-          // Play confirm sound.
+          HapticUtil.vibrate(Constants.DEFAULT_VIBRATION_PERIOD, Constants.DEFAULT_VIBRATION_DURATION * 5, Constants.MAX_VIBRATION_AMPLITUDE);
+
           FunkinSound.playOnce(Paths.sound('confirmMenu'));
 
-          // Just to be sure that the lerp didn't mess things up.
           clearPercentCounter.curNumber = clearPercentTarget;
 
           clearPercentCounter.flash(true);
@@ -545,9 +521,6 @@ class ResultState extends MusicBeatSubState
             clearPercentCounter.flash(false);
           });
 
-          // displayRankText();
-
-          // previously 2.0 seconds
           new FlxTimer().start(0.25, _ -> {
             FlxTween.tween(clearPercentCounter, {alpha: 0}, 0.5,
               {
@@ -558,38 +531,11 @@ class ResultState extends MusicBeatSubState
                 }
               });
 
-            // afterRankTallySequence();
           });
         }
       });
     clearPercentCounter.zIndex = 450;
     add(clearPercentCounter);
-
-    if (ratingsPopin == null)
-    {
-      trace("Could not build ratingsPopin!");
-    }
-    else
-    {
-      // ratingsPopin.animation.play("idle");
-      // ratingsPopin.visible = true;
-
-      ratingsPopin.animation.finishCallback = anim -> {
-        // scorePopin.animation.play("score");
-
-        // scorePopin.visible = true;
-
-        if (params.isNewHighscore ?? false)
-        {
-          highscoreNew.visible = true;
-          highscoreNew.animation.play("new");
-        }
-        else
-        {
-          highscoreNew.visible = false;
-        }
-      };
-    }
 
     refresh();
   }
@@ -608,7 +554,6 @@ class ResultState extends MusicBeatSubState
 
     FlxFlicker.flicker(rankTextVert, 2 / 24 * 3, 2 / 24, true);
 
-    // Scrolling.
     new FlxTimer().start(30 / 24, _ -> {
       rankTextVert.velocity.y = -80;
     });
@@ -618,12 +563,10 @@ class ResultState extends MusicBeatSubState
       var rankTextBack:FlxBackdrop = new FlxBackdrop(Paths.image(rank.getHorTextAsset()), X, 10, 0);
       rankTextBack.x = FlxG.width / 2 - 320;
       rankTextBack.y = 50 + (135 * i / 2) + 10;
-      // rankTextBack.angle = -3.8;
       rankTextBack.zIndex = 100;
       rankTextBack.cameras = [cameraScroll];
       add(rankTextBack);
 
-      // Scrolling.
       rankTextBack.velocity.x = (i % 2 == 0) ? -7.0 : 7.0;
     }
 
@@ -671,7 +614,6 @@ class ResultState extends MusicBeatSubState
         case ScoringRank.PERFECT | ScoringRank.PERFECT_GOLD:
           switch (playerCharacterId)
           {
-            // Feel the bed fun :freaky:
             case "bf":
               if (atlas.sprite.anim.curFrame > 87 && atlas.sprite.anim.curFrame % 5 == 0)
               {
@@ -679,14 +621,12 @@ class ResultState extends MusicBeatSubState
                 break;
               }
 
-              // GF slams into the wall.
               if (atlas.sprite.anim.curFrame == 51)
               {
                 HapticUtil.vibrate(0, 0.01, (Constants.MAX_VIBRATION_AMPLITUDE / 3) * 2.5);
                 break;
               }
 
-            // Pico drop-kicking Nene.
             case "pico":
               if (atlas.sprite.anim.curFrame == 52)
               {
@@ -701,16 +641,13 @@ class ResultState extends MusicBeatSubState
         case ScoringRank.GREAT | ScoringRank.EXCELLENT:
           switch (playerCharacterId)
           {
-            // Pico explodes the targets with a rocket launcher.
             case "pico":
-              // Pico shoots.
               if (atlas.sprite.anim.curFrame == 45)
               {
                 HapticUtil.vibrate(0, 0.01, (Constants.MAX_VIBRATION_AMPLITUDE / 3) * 2.5);
                 break;
               }
 
-              // The targets explode.
               if (atlas.sprite.anim.curFrame == 50)
               {
                 HapticUtil.vibrate(Constants.DEFAULT_VIBRATION_PERIOD, Constants.DEFAULT_VIBRATION_DURATION, Constants.MAX_VIBRATION_AMPLITUDE);
@@ -724,7 +661,6 @@ class ResultState extends MusicBeatSubState
         case ScoringRank.GOOD:
           switch (playerCharacterId)
           {
-            // Pico shooting the targets.
             case "pico":
               if (atlas.sprite.anim.curFrame % 2 != 0) continue;
 
@@ -744,7 +680,6 @@ class ResultState extends MusicBeatSubState
         case ScoringRank.SHIT:
           switch (playerCharacterId)
           {
-            // BF falling and GF slams on BF with her ass.
             case "bf":
               if (atlas.sprite.anim.curFrame == 5 || atlas.sprite.anim.curFrame == 90)
               {
@@ -767,18 +702,18 @@ class ResultState extends MusicBeatSubState
     var diffYTween:Float = 122;
 
     difficulty.y = -difficulty.height;
-    FlxTween.tween(difficulty, {y: diffYTween}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.8});
+    FlxTween.tween(difficulty, {y: diffYTween + (blackTopBar.height - 148)}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.8});
 
     if (clearPercentSmall != null)
     {
       clearPercentSmall.x = (difficulty.x + difficulty.width) + 60;
       clearPercentSmall.y = -clearPercentSmall.height;
-      FlxTween.tween(clearPercentSmall, {y: 122 - 5}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.85});
+      FlxTween.tween(clearPercentSmall, {y: (122 - 5) + (blackTopBar.height - 148)}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.85});
     }
 
     songName.y = -songName.height;
-    var fuckedupnumber = (10) * (songName.text.length / 15);
-    FlxTween.tween(songName, {y: diffYTween - 25 - fuckedupnumber}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.9});
+    var fuckedupnumber:Float = -(songName.width * 0.5) * Math.sin(songName.angle * Math.PI / 180) - 10;
+    FlxTween.tween(songName, {y: (diffYTween - 25 - fuckedupnumber) + (blackTopBar.height - 148)}, 0.5, {ease: FlxEase.expoOut, startDelay: 0.9});
     songName.x = clearPercentSmall.x + 94;
 
     new FlxTimer().start(timerLength, _ -> {
@@ -820,11 +755,8 @@ class ResultState extends MusicBeatSubState
     super.draw();
 
     songName.clipRect = FlxRect.get(Math.max(0, 520 - songName.x), 0, FlxG.width, songName.height);
+    clearPercentSmall.forEachAlive(spr -> spr.clipRect = FlxRect.get(Math.max(0, 520 - spr.x), 0, FlxG.width, spr.height));
 
-    // PROBABLY SHOULD FIX MEMORY FREE OR WHATEVER THE PUT() FUNCTION DOES !!!! FEELS LIKE IT STUTTERS!!!
-
-    // if (songName != null && songName.frame != null)
-    // maskShaderSongName.frameUV = songName.frame.uv;
   }
 
   override function update(elapsed:Float):Void
@@ -833,13 +765,15 @@ class ResultState extends MusicBeatSubState
 
     if (movingSongStuff)
     {
-      var deltaScale = elapsed*190; //? fix framerate
-      songName.x += speedOfTween.x*deltaScale;
-      difficulty.x += speedOfTween.x*deltaScale;
-      clearPercentSmall.x += speedOfTween.x*deltaScale;
-      songName.y += speedOfTween.y*deltaScale;
-      difficulty.y += speedOfTween.y*deltaScale;
-      clearPercentSmall.y += speedOfTween.y*deltaScale;
+      var speedX:Float = speedOfTween.x * 60 * elapsed;
+      var speedY:Float = speedOfTween.y * 60 * elapsed;
+
+      songName.x += speedX;
+      difficulty.x += speedX;
+      clearPercentSmall.x += speedX;
+      songName.y += speedY;
+      difficulty.y += speedY;
+      clearPercentSmall.y += speedY;
 
       if (songName.x + songName.width < 100)
       {
@@ -847,17 +781,12 @@ class ResultState extends MusicBeatSubState
       }
     }
 
-    if (FlxG.keys.justPressed.RIGHT) speedOfTween.x += 0.1;
-
-    if (FlxG.keys.justPressed.LEFT)
+    if (!leaving && (TouchUtil.justPressed || controls.PAUSE || controls.ACCEPT))
     {
-      speedOfTween.x -= 0.1;
-    }
-
-    if (TouchUtil.justPressed || controls.PAUSE)
-    {
+      leaving = true;
       if (FlxG.sound.music != null)
       {
+        FlxG.sound.music.onComplete = null;
         FlxTween.tween(FlxG.sound.music, {volume: 0}, 0.8);
         FlxTween.tween(FlxG.sound.music, {pitch: 3}, 0.1,
           {
@@ -867,41 +796,21 @@ class ResultState extends MusicBeatSubState
           });
       }
 
-      // Determining the target state(s) to go to.
-      // Default to main menu because that's better than `null`.
-      var targetState:flixel.FlxState = new MainMenuState(); //TODO Why do we create a state here???
+      var targetState:flixel.FlxState = new MainMenuState();
       var shouldTween = false;
       var shouldUseSubstate = false;
 
       if (params.storyMode)
       {
-        FlxG.sound.pause(); //? fix sound
-        //TODO re-enable this
-        // if (PlayerRegistry.instance.hasNewCharacter())
-        // {
-        //   // New character, display the notif.
-        //   targetState = new StoryMenuState(null);
+        FlxG.sound.pause();
 
-        //   var newCharacters = PlayerRegistry.instance.listNewCharacters();
-
-        //   for (charId in newCharacters)
-        //   {
-        //     shouldTween = true;
-        //     // This works recursively, ehe!
-        //     targetState = new funkin.ui.charSelect.CharacterUnlockState(charId, targetState);
-        //   }
-        // }
-        // else
-        // {
-          // No new characters.
           shouldTween = false;
           shouldUseSubstate = true;
           targetState = new StickerSubState(null, (sticker) -> new StoryMenuState(sticker));
-        //}
       }
       else
       {
-        if (rank > params.prevScoreRank) //? refactor this???
+        if (rank > params.prevScoreRank)
         {
           trace('THE RANK IS Higher.....');
 
@@ -923,7 +832,7 @@ class ResultState extends MusicBeatSubState
         }
         else
         {
-          FlxG.sound.pause(); //? fix sound
+          FlxG.sound.pause();
           shouldTween = false;
           controls.isInSubstate = shouldUseSubstate = true;
           targetState = new StickerSubState(null, (sticker) -> FreeplayState.build(null, sticker));
@@ -942,7 +851,7 @@ class ResultState extends MusicBeatSubState
               }
               else
               {
-                FlxG.sound.pause(); //? fix sound
+                FlxG.sound.pause();
                 FlxG.switchState(mikolka.vslice.scripting.StateRegistry.resolve(targetState));
               }
             }
@@ -968,42 +877,19 @@ class ResultState extends MusicBeatSubState
 
 typedef ResultsStateParams =
 {
-  /**
-   * True if results are for a level, false if results are for a single song.
-   */
   var storyMode:Bool;
 
-  /**
-   * Either "Song Name by Artist Name" or "Week Name"
-   */
   var title:String;
 
   var songId:String;
 
-  /**
-   * The character ID for the song we just played.
-   * @default `bf`
-   */
    var ?characterId:String;
 
-  /**
-   * Whether the displayed score is a new highscore
-   */
   var ?isNewHighscore:Bool;
 
-  /**
-   * The difficulty ID of the song/week we just played.
-   * @default Normal
-   */
   var ?difficultyId:String;
 
-  /**
-   * The score, accuracy, and judgements.
-   */
   var scoreData:SaveScoreData;
 
-  /**
-   * The previous score data, used for rank comparision.
-   */
-  var prevScoreRank:ScoringRank; //? Added this field
+  var prevScoreRank:ScoringRank;
 };
