@@ -311,6 +311,41 @@ patchFile(os.path.join(display, "Context3DRenderer.hx"), "__setBlendVariant", [
 """),
 ])
 
+patchFile(os.path.join(sys.argv[1], "src", "openfl", "display3D", "backends", "opengl", "OpenGLContext3D.hx"), "surfaceRatioY", [
+    ("""				var contextHeight = Std.int(parent.__stage.window.height * parent.__stage.window.scale);
+				scissorY = contextHeight - scissorHeight - scissorY;
+""", """				var contextHeight = Std.int(parent.__stage.window.height * parent.__stage.window.scale);
+				#if android
+				var surfaceWidth = parent.backBufferWidth;
+				var surfaceHeight = parent.backBufferHeight;
+				#if !openfl_dpi_aware
+				if (!parent.__backBufferWantsBestResolution)
+				{
+					surfaceWidth = Std.int(surfaceWidth * parent.__stage.window.scale);
+					surfaceHeight = Std.int(surfaceHeight * parent.__stage.window.scale);
+				}
+				#end
+				var surfaceRatioX:Float = surfaceWidth / Std.int(parent.__stage.window.width * parent.__stage.window.scale);
+				var surfaceRatioY:Float = surfaceHeight / contextHeight;
+				if (surfaceRatioX < 0.999 || surfaceRatioY < 0.999)
+				{
+					scissorX = Std.int(scissorX * surfaceRatioX);
+					scissorY = Std.int(scissorY * surfaceRatioY);
+					scissorWidth = Math.ceil(scissorWidth * surfaceRatioX);
+					scissorHeight = Math.ceil(scissorHeight * surfaceRatioY);
+					contextHeight = surfaceHeight;
+				}
+				#end
+				scissorY = contextHeight - scissorHeight - scissorY;
+"""),
+    ("""				var y = Std.int((parent.__stage.window.height * parent.__stage.window.scale) - scaledBackBufferHeight - (__stage3D == null ? 0 : __stage3D.y));
+""", """				var y = Std.int((parent.__stage.window.height * parent.__stage.window.scale) - scaledBackBufferHeight - (__stage3D == null ? 0 : __stage3D.y));
+				#if android
+				if (__stage3D == null) y = 0;
+				#end
+"""),
+])
+
 p = os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "ShaderCConverter.hx")
 
 if not os.path.isfile(p):

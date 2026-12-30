@@ -8,6 +8,7 @@ class RenderResolution
 
 	public static var factor(get, never):Float;
 	static var appliedFactor:Float = -1;
+	static var listening:Bool = false;
 
 	static function get_factor():Float
 	{
@@ -26,7 +27,11 @@ class RenderResolution
 		if (stage == null || stage.window == null || stage.context3D == null)
 			return;
 
+		listen();
+
 		var scale:Float = factor;
+		if (appliedFactor < 0 && scale >= 1)
+			return;
 		if (Math.abs(appliedFactor - scale) < 0.0001)
 			return;
 
@@ -78,4 +83,30 @@ class RenderResolution
 		}
 		#end
 	}
+
+	#if android
+	static function listen():Void
+	{
+		if (listening)
+			return;
+		listening = true;
+		FlxG.stage.addEventListener(openfl.events.Event.RESIZE, _ -> restore());
+		FlxG.stage.window.onActivate.add(restore);
+		FlxG.stage.window.onRestore.add(restore);
+	}
+
+	static function restore():Void
+	{
+		haxe.Timer.delay(reapply, 100);
+		haxe.Timer.delay(reapply, 600);
+	}
+
+	static function reapply():Void
+	{
+		if (appliedFactor < 0 || factor >= 1)
+			return;
+		appliedFactor = -1;
+		apply();
+	}
+	#end
 }
