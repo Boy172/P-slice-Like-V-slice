@@ -581,8 +581,8 @@ class PlayState extends MusicBeatState
 
 		generateSong();
 
-		noteGroup.add(grpNoteSplashes);
 		noteGroup.add(grpHoldSplashes);
+		noteGroup.add(grpNoteSplashes);
 
 		camFollow = new FlxObject();
 		camFollow.setPosition(camPos.x, camPos.y);
@@ -756,8 +756,7 @@ class PlayState extends MusicBeatState
 		grpNoteSplashes.add(splash);
 		splash.alpha = 0.000001; // cant make it invisible or it won't allow precaching
 
-		SustainSplash.startCrochet = Conductor.stepCrochet;
-		SustainSplash.frameRate = Math.floor(24 / 100 * SONG.bpm);
+		SustainSplash.frameRate = 24;
 		var holdSplash:SustainSplash = new SustainSplash();
 		holdSplash.alpha = 0.0001;
 
@@ -1589,6 +1588,12 @@ class PlayState extends MusicBeatState
 
 		notes = new FlxTypedGroup<Note>();
 		noteGroup.add(notes);
+
+		Note.defaultSustainAlpha = 1;
+		#if MODS_ALLOWED
+		if (NativeFileSystem.exists(Paths.modsImages(Note.defaultNoteSkin)))
+			Note.defaultSustainAlpha = 0.6;
+		#end
 
 		try
 		{
@@ -4021,11 +4026,17 @@ function noteMiss(daNote:Note):Void
 			invalidateNote(note);
 	});
 
-	final end:Note = daNote.isSustainNote ? daNote.parent.tail[daNote.parent.tail.length - 1] : daNote.tail[daNote.tail.length - 1];
-	if (end != null && end.extraData['holdSplash'] != null)
-	{
-		end.extraData['holdSplash'].visible = false;
-	}
+	final missedHead:Note = daNote.isSustainNote ? daNote.parent : daNote;
+	for (splash in grpHoldSplashes.members)
+		if (splash != null && splash.isHolding(missedHead))
+			splash.drop();
+
+	if (daNote.isSustainNote)
+		daNote.multAlpha = 0.3;
+	if (guitarHeroSustains && missedHead != null)
+		for (piece in missedHead.tail)
+			if (!piece.wasGoodHit)
+				piece.multAlpha = 0.3;
 
 	noteMissCommon(daNote.noteData, daNote);
 	stagesFunc(function(stage:BaseStage) stage.noteMiss(daNote));
@@ -4360,23 +4371,40 @@ public function invalidateNote(note:Note):Void
 
 public function spawnHoldSplashOnNote(note:Note)
 {
-	if (ClientPrefs.data.holdSplashAlpha <= 0)
+	if (ClientPrefs.data.holdSplashAlpha <= 0 || note == null || note.hitCausesMiss)
 		return;
 
-	if (note != null)
+	final head:Note = note.isSustainNote ? note.parent : note;
+	if (head == null || head.tail.length < 1)
+		return;
+
+	if (note.isSustainNote)
 	{
-		var strum:StrumNote = (note.mustPress ? playerStrums : opponentStrums).members[note.noteData];
-		if (strum != null && note.tail.length > 1)
-			spawnHoldSplash(note);
+		if (Conductor.songPosition >= head.tail[head.tail.length - 1].strumTime)
+			return;
+
+		for (splash in grpHoldSplashes.members)
+			if (splash != null && splash.isHolding(head))
+				return;
 	}
+
+	spawnHoldSplash(note);
 }
 
 public function spawnHoldSplash(note:Note)
 {
-	var end:Note = note.isSustainNote ? note.parent.tail[note.parent.tail.length - 1] : note.tail[note.tail.length - 1];
+	final head:Note = note.isSustainNote ? note.parent : note;
+	final strum:StrumNote = (note.mustPress ? playerStrums : opponentStrums).members[note.noteData];
+	if (strum == null || head == null || head.tail.length < 1)
+		return;
+
+	for (other in grpHoldSplashes.members)
+		if (other != null && other.alive && !other.ending && other.strumNote == strum)
+			other.drop();
+
 	var splash:SustainSplash = grpHoldSplashes.recycle(SustainSplash);
-	splash.setupSusSplash((note.mustPress ? playerStrums : opponentStrums).members[note.noteData], note, playbackRate);
-	grpHoldSplashes.add(end.noteHoldSplash = splash);
+	splash.setupSusSplash(strum, note, playbackRate);
+	grpHoldSplashes.add(head.tail[head.tail.length - 1].noteHoldSplash = splash);
 }
 
 public function spawnNoteSplashOnNote(note:Note)

@@ -2,16 +2,18 @@ package objects;
 
 class SustainSplash extends FlxSprite
 {
-	public static var startCrochet:Float;
-	public static var frameRate:Int;
+	public static var frameRate:Int = 24;
 
 	public var strumNote:StrumNote;
+	public var head(default, null):Note;
+	public var ending(default, null):Bool = false;
+	var endTime:Float = 0;
+	var lastPieceTime:Float = 0;
+	var releaseTime:Float = 0;
 	public var rgbGraphics:modchart.ModVisual = new modchart.ModVisual();
 	public var noteData(get, never):Int;
 
 	function get_noteData():Int return strumNote != null ? strumNote.noteData : 0;
-
-	var timer:FlxTimer;
 
 	public function new():Void
 	{
@@ -54,18 +56,93 @@ class SustainSplash extends FlxSprite
 	{
 		super.update(elapsed);
 
-		if (strumNote != null)
-		{
-			setPosition(strumNote.x, strumNote.y);
-			visible = strumNote.visible;
-			alpha = ClientPrefs.data.holdSplashAlpha - (1 - strumNote.alpha);
+		if (strumNote == null)
+			return;
 
-			if (animation.curAnim?.name == "hold" && strumNote.animation.curAnim?.name == "static")
-			{
-				x = -50000;
-				kill();
-			}
+		place();
+
+		if (ending || head == null)
+			return;
+
+		if (Conductor.songPosition >= endTime)
+			finish();
+		else if (isReleased(elapsed))
+		{
+			if (Conductor.songPosition >= lastPieceTime)
+				finish();
+			else
+				drop();
 		}
+	}
+
+	function place():Void
+	{
+		var size:Float = 1;
+		if (PlayState.arrowsLayout && !PlayState.isPixelStage)
+		{
+			size = strumNote.scale.x / 0.7;
+			scale.set(size, size);
+		}
+
+		final halfW:Float = frameWidth * 0.5 - offset.x;
+		final halfH:Float = frameHeight * 0.5 - offset.y;
+		if (PlayState.isPixelStage)
+			setPosition(strumNote.x, strumNote.y);
+		else
+		{
+			x = strumNote.x + strumNote.width * 0.5 + (halfW - 55) * size - halfW;
+			y = strumNote.y + strumNote.height * 0.5 + (halfH - 56) * size - halfH;
+		}
+		visible = strumNote.visible;
+		alpha = ClientPrefs.data.holdSplashAlpha - (1 - strumNote.alpha);
+	}
+
+	function isReleased(elapsed:Float):Bool
+	{
+		if (strumNote.player != 1 || strumNote.isHeld == null || strumNote.isHeld()
+			|| (FlxG.state == PlayState.instance && PlayState.instance.cpuControlled))
+		{
+			releaseTime = 0;
+			return false;
+		}
+
+		releaseTime += elapsed;
+		return releaseTime > 0.04;
+	}
+
+	public function isHolding(note:Note):Bool
+	{
+		return alive && !ending && head == note;
+	}
+
+	function finish():Void
+	{
+		final disabled:Bool = head != null && head.noteSplashData.disabled;
+		if (strumNote.player != 1 || disabled || animation.getByName('end') == null)
+		{
+			drop();
+			return;
+		}
+
+		ending = true;
+		clipRect = null;
+		animation.play('end', true, false, 0);
+		if (animation.curAnim != null)
+		{
+			animation.curAnim.looped = false;
+			animation.curAnim.frameRate = 24;
+		}
+		animation.finishCallback = function(name:String) drop();
+	}
+
+	public function drop():Void
+	{
+		head = null;
+		ending = false;
+		releaseTime = 0;
+		animation.finishCallback = null;
+		x = -50000;
+		kill();
 	}
 
 	function playHold():Void
@@ -120,11 +197,14 @@ class SustainSplash extends FlxSprite
 
 	public function setupSusSplash(strum:StrumNote, daNote:Note, ?playbackRate:Float = 1):Void
 	{
-		final lengthToGet:Int = !daNote.isSustainNote ? daNote.tail.length : daNote.parent.tail.length;
-		final timeToGet:Float = !daNote.isSustainNote ? daNote.strumTime : daNote.parent.strumTime;
-		final timeThingy:Float = (startCrochet * lengthToGet + (timeToGet - Conductor.songPosition + ClientPrefs.data.ratingOffset)) / playbackRate * .001;
+		head = daNote.isSustainNote ? daNote.parent : daNote;
+		ending = false;
+		releaseTime = 0;
 
-		var tailEnd:Note = !daNote.isSustainNote ? daNote.tail[daNote.tail.length - 1] : daNote.parent.tail[daNote.parent.tail.length - 1];
+		final tail:Array<Note> = head.tail;
+		final step:Float = tail.length > 1 ? tail[1].strumTime - tail[0].strumTime : Conductor.stepCrochet;
+		lastPieceTime = tail[tail.length - 1].strumTime;
+		endTime = tail[0].strumTime + step * tail.length;
 
 		loadSkin(strum.noteData);
 
@@ -143,32 +223,7 @@ class SustainSplash extends FlxSprite
 			applyNoteShader(daNote, strum.noteData);
 
 		strumNote = strum;
-		alpha = ClientPrefs.data.holdSplashAlpha - (1 - strumNote.alpha);
 		offset.set(PlayState.isPixelStage ? 112.5 : 106.25, 100);
-
-		if (timer != null)
-			timer.cancel();
-
-		if (!daNote.hitByOpponent && ClientPrefs.data.holdSplashAlpha != 0)
-			timer = new FlxTimer().start(timeThingy, (idk:FlxTimer) ->
-			{
-				if (!(daNote.isSustainNote ? daNote.parent.noteSplashData.disabled : daNote.noteSplashData.disabled) && animation != null)
-				{
-					alpha = ClientPrefs.data.holdSplashAlpha - (1 - strumNote.alpha);
-					animation.play('end', true, false, 0);
-					if (animation.curAnim != null)
-					{
-						animation.curAnim.looped = false;
-						animation.curAnim.frameRate = 24;
-					}
-					clipRect = null;
-					animation.finishCallback = (idkEither:Dynamic) ->
-					{
-						kill();
-					}
-					return;
-				}
-				kill();
-			});
+		place();
 	}
 }

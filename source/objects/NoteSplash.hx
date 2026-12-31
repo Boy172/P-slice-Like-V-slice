@@ -25,7 +25,8 @@ typedef NoteSplashConfig = {
 	allowRGB:Bool,
 	allowPixel:Bool,
 	rgb:Array<Null<RGB>>,
-	?centered:Bool
+	?centered:Bool,
+	?vslice:Bool
 }
 
 class NoteSplash extends FlxSprite
@@ -106,7 +107,8 @@ class NoteSplash extends FlxSprite
 					allowRGB: config.allowRGB,
 					allowPixel: config.allowPixel,
 					rgb: config.rgb,
-					centered: config.centered == true
+					centered: config.centered == true,
+					vslice: config.vslice == true
 				}
 
 				for (i in Reflect.fields(config.animations))
@@ -364,7 +366,11 @@ class NoteSplash extends FlxSprite
 	{
 		if (babyArrow == null) return;
 
-		if (config != null && config.centered == true)
+		if (config != null && config.vslice == true)
+		{
+			anchorLikeVSlice();
+		}
+		else if (config != null && config.centered == true)
 		{
 			if (copyX)
 				x = babyArrow.x + babyArrow.width * 0.5 - frameWidth * 0.5 + offset.x;
@@ -380,6 +386,23 @@ class NoteSplash extends FlxSprite
 			if (copyY)
 				y = babyArrow.y - Note.swagWidth;
 		}
+	}
+
+	function anchorLikeVSlice():Void
+	{
+		if (frames == null || frames.frames.length < 1) return;
+
+		var size:Float = PlayState.arrowsLayout ? babyArrow.scale.x / 0.7 : 1;
+		if (PlayState.arrowsLayout)
+			scale.set(config.scale * size, config.scale * size);
+
+		var first = frames.frames[0].sourceSize;
+
+		if (copyX)
+			x = babyArrow.x + babyArrow.width * 0.5 + (frameWidth * 0.5 - 56.2 - first.x * 0.3) * size - frameWidth * 0.5 + offset.x;
+
+		if (copyY)
+			y = babyArrow.y + babyArrow.height * 0.5 + (frameHeight * 0.5 - 59 - first.y * 0.3) * size - frameHeight * 0.5 + offset.y;
 	}
 
 	public static function getSplashSkinPostfix()

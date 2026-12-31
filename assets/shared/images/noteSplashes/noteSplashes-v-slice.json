@@ -116,5 +116,6 @@
 	"scale": 1,
 	"allowRGB": false,
 	"allowPixel": false,
-	"centered": true
+	"centered": true,
+	"vslice": true
 }

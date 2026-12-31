@@ -13,6 +13,8 @@ class StrumNote extends FlxSprite
 	public static final CONFIRM_HOLD_TIME:Float = 0.15;
 	public static inline final VSLICE_SKIN:String = 'noteSkins/vsliceStrums';
 	public var vsliceArt(default, null):Bool = false;
+	static final VSLICE_DIRECTIONS:Array<String> = ['Left', 'Down', 'Up', 'Right'];
+	static final VSLICE_BOXES:Array<Array<Int>> = [[157, 160], [160, 157], [159, 156], [156, 159]];
 
 	public var rgbShader:RGBShaderReference;
 	public var resetAnim:Float = 0;
@@ -140,36 +142,12 @@ class StrumNote extends FlxSprite
 			else if (hadVSliceArt)
 				useRGBShader = Note.rgbActive();
 			frames = Paths.getSparrowAtlas(vsliceArt ? VSLICE_SKIN : texture);
-			animation.addByPrefix('green', 'arrowUP');
-			animation.addByPrefix('blue', 'arrowDOWN');
-			animation.addByPrefix('purple', 'arrowLEFT');
-			animation.addByPrefix('red', 'arrowRIGHT');
-
 			antialiasing = ClientPrefs.data.antialiasing;
-			if (vsliceArt)
-				scale.set(0.7, 0.7);
-			else
-				setGraphicSize(Std.int(width * 0.7));
 
-			switch (Math.abs(noteData) % 4)
-			{
-				case 0:
-					animation.addByPrefix('static', 'arrowLEFT');
-					animation.addByPrefix('pressed', 'left press', 24, false);
-					addConfirmAnimations('left');
-				case 1:
-					animation.addByPrefix('static', 'arrowDOWN');
-					animation.addByPrefix('pressed', 'down press', 24, false);
-					addConfirmAnimations('down');
-				case 2:
-					animation.addByPrefix('static', 'arrowUP');
-					animation.addByPrefix('pressed', 'up press', 24, false);
-					addConfirmAnimations('up');
-				case 3:
-					animation.addByPrefix('static', 'arrowRIGHT');
-					animation.addByPrefix('pressed', 'right press', 24, false);
-					addConfirmAnimations('right');
-			}
+			if (vsliceArt)
+				loadVSliceAnimations();
+			else
+				loadPsychAnimations();
 		}
 		updateHitbox();
 
@@ -177,6 +155,61 @@ class StrumNote extends FlxSprite
 		{
 			playAnim(lastAnim, true);
 		}
+	}
+
+	function loadVSliceAnimations():Void
+	{
+		var dir:String = VSLICE_DIRECTIONS[Std.int(Math.abs(noteData)) % 4];
+		scale.set(0.7, 0.7);
+		animation.addByPrefix('static', 'static${dir}0', 24, false);
+		animation.addByPrefix('pressed', 'press${dir}0', 24, false);
+		animation.addByPrefix('confirm', 'confirm${dir}0', 24, false);
+		animation.addByPrefix('confirm-hold', 'confirm${dir}0', 24, false);
+	}
+
+	function loadPsychAnimations():Void
+	{
+		animation.addByPrefix('green', 'arrowUP');
+		animation.addByPrefix('blue', 'arrowDOWN');
+		animation.addByPrefix('purple', 'arrowLEFT');
+		animation.addByPrefix('red', 'arrowRIGHT');
+
+		setGraphicSize(Std.int(width * 0.7));
+
+		switch (Math.abs(noteData) % 4)
+		{
+			case 0:
+				animation.addByPrefix('static', 'arrowLEFT');
+				animation.addByPrefix('pressed', 'left press', 24, false);
+				addConfirmAnimations('left');
+			case 1:
+				animation.addByPrefix('static', 'arrowDOWN');
+				animation.addByPrefix('pressed', 'down press', 24, false);
+				addConfirmAnimations('down');
+			case 2:
+				animation.addByPrefix('static', 'arrowUP');
+				animation.addByPrefix('pressed', 'up press', 24, false);
+				addConfirmAnimations('up');
+			case 3:
+				animation.addByPrefix('static', 'arrowRIGHT');
+				animation.addByPrefix('pressed', 'right press', 24, false);
+				addConfirmAnimations('right');
+		}
+	}
+
+	override public function updateHitbox():Void
+	{
+		if (!vsliceArt)
+		{
+			super.updateHitbox();
+			return;
+		}
+
+		var box:Array<Int> = VSLICE_BOXES[Std.int(Math.abs(noteData)) % 4];
+		width = Math.abs(scale.x) * box[0];
+		height = Math.abs(scale.y) * box[1];
+		centerOffsets();
+		centerOrigin();
 	}
 
 	function wantsVSliceArt():Bool
@@ -314,9 +347,7 @@ class StrumNote extends FlxSprite
 		playConfirmAnim();
 		setStatus(NoteStatus.confirm);
 		holdActive = hasTail;
-		if (hasTail)
-			confirmHoldTimer = 0;
-		else
+		if (!hasTail)
 			resetAnim = 0;
 	}
 
