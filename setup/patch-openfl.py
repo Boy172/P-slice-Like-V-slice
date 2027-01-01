@@ -46,6 +46,39 @@ patchFile(os.path.join(sys.argv[1], "src", "openfl", "display", "Shader.hx"), "f
 """)
 ])
 
+patchFile(os.path.join(sys.argv[1], "src", "openfl", "display3D", "textures", "Texture.hx"), "var levelWidth", [
+    ("""		if (__context.isBGFX)
+		{
+			var bgfx = __context.bgfx;
+			var flags:Int64 = Int64.make(0, 0);""", """		if (__context.isBGFX)
+		{
+			if (miplevel > 0) return;
+
+			var bgfx = __context.bgfx;
+			var flags:Int64 = Int64.make(0, 0);"""),
+    ("""			__context.__bindGLTexture2D(__textureID);
+			__uploadTexture2D(__textureTarget, __width, __height, __internalFormat, __format, data);
+			__context.__bindGLTexture2D(null);
+""", """			__context.__bindGLTexture2D(__textureID);
+			if (miplevel == 0)
+			{
+				__uploadTexture2D(__textureTarget, __width, __height, __internalFormat, __format, data);
+			}
+			else
+			{
+				var levelWidth = __width >> miplevel;
+				var levelHeight = __height >> miplevel;
+				if (levelWidth > 0 || levelHeight > 0)
+				{
+					if (levelWidth == 0) levelWidth = 1;
+					if (levelHeight == 0) levelHeight = 1;
+					gl.texImage2D(__textureTarget, miplevel, __internalFormat, levelWidth, levelHeight, 0, __format, gl.UNSIGNED_BYTE, data);
+				}
+			}
+			__context.__bindGLTexture2D(null);
+""")
+])
+
 patchFile(os.path.join(sys.argv[1], "src", "openfl", "display3D", "_internal", "GLSL3Converter.hx"), "collectUserNames", [
     ("""		final edits:Array<SourceEdit> = [];
 

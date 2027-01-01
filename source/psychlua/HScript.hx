@@ -186,7 +186,7 @@ class HScript extends Iris
 		set('FlxRuntimeShader', flixel.addons.display.FlxRuntimeShader);
 		#end
 		set('ShaderFilter', openfl.filters.ShaderFilter);
-		set('StringTools', StringTools);
+		set('StringTools', std.StringTools);
 		#if flxanimate
 		set('FlxAnimate', FlxAnimate);
 		set('ModchartMxSprite', psychlua.ModchartMxSprite);

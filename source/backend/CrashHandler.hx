@@ -108,8 +108,17 @@ class CrashHandler
 		log.push(haxe.CallStack.toString(haxe.CallStack.exceptionStack(true)));
 		var logMsg = log.join('\n');
 		#if sys
-		var path = './crash/' + 'PSlice_' + Date.now().toString() + '.txt';
-        File.saveContent(path, logMsg + '\n');
+		try
+		{
+			if (!sys.FileSystem.exists('./crash'))
+				sys.FileSystem.createDirectory('./crash');
+			var stamp:String = Date.now().toString().split(' ').join('_').split(':').join("'");
+			File.saveContent('./crash/PSlice_' + stamp + '.txt', logMsg + '\n');
+		}
+		catch (e:Dynamic)
+		{
+			trace(e);
+		}
 		#end
 		trace(logMsg);
 
