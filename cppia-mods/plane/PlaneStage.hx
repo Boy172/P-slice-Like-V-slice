@@ -1,6 +1,6 @@
 // Port de plane.hx (originalmente data/stages/plane/script.hx de Nightmare Vision)
-// Shaders (.frag) en tuMod/shaders/: advDropShadow, color-BLACK, blue y, si LIGERO = false,
-// colorcorrection, glitch, chromaticaberration, mosaic y barrel
+// Shaders (.frag) en tuMod/shaders/: week4Combo, blue, advDropShadow y,
+// si LIGERO = false, chromaticaberration y mosaic
 import backend.ClientPrefs;
 import backend.PsychCamera;
 import backend.Paths;
@@ -9,7 +9,6 @@ import flixel.FlxG;
 import flixel.FlxSprite;
 import flixel.addons.display.FlxBackdrop;
 import flixel.addons.display.FlxRuntimeShader;
-import flixel.sound.FlxSound;
 import flixel.tweens.FlxEase;
 import flixel.tweens.FlxTween;
 import flixel.util.FlxAxes;
@@ -131,9 +130,9 @@ class PlaneStage extends CppiaScript
 	var rims:Array<PlaneRim> = [];
 	var queued:Array<PlaneStep> = [];
 	var cc:FlxRuntimeShader = null;
+	var satOn:Bool = false;
 	var madSuffix:Bool = false;
 	var countdownReleased:Bool = false;
-	var voice:FlxSound = null;
 
 	var sky:FlxSprite;
 	var cloudSky:FlxSprite;
@@ -354,9 +353,9 @@ class PlaneStage extends CppiaScript
 	public function onCreate()
 	{
 		song = PlayState.SONG.song.toLowerCase();
-		isMilf = song == 'milf' || song == 'm.i.l.f' || song == 'm.i.l.f.';
-		isSatin = song == 'satin panties' || song == 'satin-panties' || song == 'satinpanties';
-		isAwooga = song == 'awooga';
+		isMilf = song.indexOf('milf') == 0 || song.indexOf('m.i.l.f') == 0;
+		isSatin = song.indexOf('satin') == 0; // tambien 'Satin Panties (Dside)'
+		isAwooga = song.indexOf('awooga') == 0;
 		dark = isMilf;
 		if (dark) darkPrefix = 'dark/';
 		offsetDancers = isSatin || isAwooga;
@@ -367,10 +366,11 @@ class PlaneStage extends CppiaScript
 
 		if (useShaders)
 		{
-			var code:String = Paths.getTextFromFile('shaders/colorcorrection.frag');
-			if (code != null && code != '')
+			cc = makeShader('week4Combo');
+			if (cc == null) game.addTextToDebug('[plane] Falta shaders/week4Combo.frag', FlxColor.RED);
+			else
 			{
-				cc = new FlxRuntimeShader(code, null);
+				cc.setFloat('grade', 1.0);
 				cc.setFloat('brightness', -0.10);
 				cc.setFloat('contrast', 1.15);
 				cc.setFloat('saturation', 0.78);
@@ -433,11 +433,21 @@ class PlaneStage extends CppiaScript
 
 			if (!dark)
 			{
-				overlayLight = screenFill(rgb(255, 255, 255));
-				overlayLight.color = rgb(248, 69, 88);
-				overlayLight.alpha = 0.3;
-				overlayLight.blend = LuaUtils.blendModeFromString('overlay'); // el original usa 'saturation'
-				add(overlayLight);
+				if (cc != null)
+				{
+					// el shader hace el blend 'saturation' sin dibujar otra capa
+					satOn = true;
+					cc.setFloat('satValue', 179 / 255);
+					cc.setFloat('satAmount', 0.3);
+				}
+				else
+				{
+					overlayLight = screenFill(rgb(255, 255, 255));
+					overlayLight.color = rgb(248, 69, 88);
+					overlayLight.alpha = 0.3;
+					overlayLight.blend = LuaUtils.blendModeFromString('overlay'); // el original usa 'saturation'
+					add(overlayLight);
+				}
 			}
 			if (dark || isAwooga)
 			{
@@ -605,7 +615,7 @@ class PlaneStage extends CppiaScript
 			setupAwooga();
 			queue(1280, function() game.camGame.alpha = 0);
 		}
-		if (song == 'high') queue(1024, function() game.camGame.alpha = 0);
+		if (song.indexOf('high') == 0) queue(1024, function() game.camGame.alpha = 0);
 
 		game.modManager.setValue('drunk', -0.15, -1);
 
@@ -694,7 +704,7 @@ class PlaneStage extends CppiaScript
 			}
 		}
 
-		colorSh = makeShader('color-BLACK');
+		colorSh = makeShader('week4Combo');
 		sf(colorSh, 'dist', 0.125);
 		sf(colorSh, 'intensity', 1.0);
 		sf(colorSh, 'red', 0.0);
@@ -709,23 +719,23 @@ class PlaneStage extends CppiaScript
 		sf(hudSh, 'hueBlend', 0.0);
 		sf(hudSh, 'pix', 0.0001);
 
-		var barrel:FlxRuntimeShader = null;
+		var starSh:FlxRuntimeShader = null;
 		if (!LIGERO)
 		{
-			glitchSh = makeShader('glitch');
-			sf(glitchSh, 'GlitchAmount', 0.6);
-			glitch2Sh = makeShader('glitch');
-			sf(glitch2Sh, 'GlitchAmount', 0.6);
+			starSh = makeShader('week4Combo'); // barrel + glitch
+			sf(starSh, 'dis1', -0.5);
+			sf(starSh, 'GlitchAmount', 0.6);
+			sf(colorSh, 'GlitchAmount', 0.6);
+			glitchSh = starSh;
+			glitch2Sh = colorSh; // dos colores + glitch en una pasada
 			chromaSh = makeShader('chromaticaberration');
 			sf(chromaSh, 'distortValue', 1.0);
 			mosaicSh = makeShader('mosaic');
 			if (mosaicSh != null) mosaicSh.setFloatArray('uBlocksize', [15.0, 15.0]);
-			barrel = makeShader('barrel');
-			sf(barrel, 'dis1', -0.5);
 		}
 
-		starCam.filters = filters([barrel, chromaSh, mosaicSh, glitchSh]);
-		charCam.filters = filters([colorSh, chromaSh, glitch2Sh]);
+		starCam.filters = filters([starSh, chromaSh, mosaicSh]);
+		charCam.filters = filters([colorSh, chromaSh]);
 
 		if (missingShaders.length > 0)
 			game.addTextToDebug('[plane] Falta el shader: ' + missingShaders.join(', '), FlxColor.RED);
@@ -1236,6 +1246,7 @@ class PlaneStage extends CppiaScript
 		var clouds:Array<FlxSprite> = [cloudSky, cloudBack, cloudFront];
 		for (s in clouds) FlxTween.tween(s, {alpha: 0}, FADE / 2, {startDelay: FADE / 3});
 
+		if (satOn) tweenNum(0.3, 0.0, FADE / 2, FlxEase.linear, function(v:Float) cc.setFloat('satAmount', v));
 		if (overlayLight != null) FlxTween.tween(overlayLight, {alpha: 0}, FADE / 2);
 		if (overlayDark != null) FlxTween.tween(overlayDark, {alpha: 0.3}, FADE / 2, {startDelay: FADE / 4});
 		if (sun != null) FlxTween.tween(sun, {alpha: 0, y: sun.y + sun.height}, FADE / 1.5);
@@ -1435,31 +1446,5 @@ class PlaneStage extends CppiaScript
 		if (!madSuffix) return;
 		var sing = ['singLEFT', 'singDOWN', 'singUP', 'singRIGHT'][note.noteData];
 		if (sing != null && game.dad.hasAnimation(sing + '-mad')) note.animSuffix = '-mad';
-	}
-
-	// ------------------------------------------------------------ game over
-
-	public function onGameOverStart()
-	{
-		after(0.2, function()
-		{
-			if (FlxG.sound.music != null) FlxTween.tween(FlxG.sound.music, {volume: 0.5}, 0.2);
-			voice = FlxG.sound.play(Paths.sound("gameoverlines/kick'n'scratch/ks_line_" + FlxG.random.int(1, 7)));
-			if (voice != null)
-				voice.onComplete = function()
-				{
-					if (FlxG.sound.music != null) FlxTween.tween(FlxG.sound.music, {volume: 1}, 0.2);
-				};
-		});
-	}
-
-	public function onGameOverConfirm(retry:Bool)
-	{
-		if (voice != null) voice.stop();
-		if (FlxG.sound.music != null)
-		{
-			FlxTween.cancelTweensOf(FlxG.sound.music);
-			FlxG.sound.music.volume = 1;
-		}
 	}
 }
