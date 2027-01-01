@@ -25,11 +25,13 @@ haxelib install hxvlc 2.3.5 --quiet --skip-dependencies
 haxelib git extension-haptics https://github.com/LimeExtensions/extension-haptics.git 8978b34b437f943a0d164bd6b3d8b69bd0025081 --quiet --skip-dependencies
 haxelib install extension-androidtools 2.2.2 --quiet --skip-dependencies
 haxelib git linc_luajit https://github.com/Psych-Slice/linc_luajit-mobile.git --quiet
+haxelib git away3d https://github.com/openfl/away3d.git 13f5b2f4f1e2b4e95ac910a4021f902d8afa83ce --quiet --skip-dependencies
 
 (cd "$(haxelib libpath hxcpp)/tools/hxcpp" && haxe compile.hxml) || exit 1
 python3 setup/patch-flxanimate.py "$(haxelib libpath flxanimate)" || exit 1
 python3 setup/patch-openfl.py "$(haxelib libpath openfl)" || exit 1
 python3 setup/patch-flixel.py "$(haxelib libpath flixel)" || exit 1
 python3 setup/patch-hxvlc.py "$(haxelib libpath hxvlc)" || exit 1
+python3 setup/patch-away3d.py "$(haxelib libpath away3d)" || exit 1
 
 echo Finished!

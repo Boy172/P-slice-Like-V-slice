@@ -170,6 +170,15 @@ class HScript extends Iris
 		set('Achievements', Achievements);
 		#end
 		set('Character', Character);
+		set('ModScene3D', objects.ModScene3D);
+		#if AWAY3D_ALLOWED
+		set('Mesh', away3d.entities.Mesh);
+		set('ColorMaterial', away3d.materials.ColorMaterial);
+		set('TextureMaterial', away3d.materials.TextureMaterial);
+		set('DirectionalLight', away3d.lights.DirectionalLight);
+		set('PointLight', away3d.lights.PointLight);
+		set('StaticLightPicker', away3d.materials.lightpickers.StaticLightPicker);
+		#end
 		set('Alphabet', Alphabet);
 		set('Note', objects.Note);
 		set('CustomSubstate', CustomSubstate);

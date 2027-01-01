@@ -56,6 +56,7 @@
 	<define name="BASE_GAME_FILES" />
 	<define name="TOUCH_CONTROLS_ALLOWED" if="mobile || web || debug" />
 	<define name="CHECK_FOR_UPDATES" unless="web || hl" />
+	<define name="AWAY3D_ALLOWED" if="android" />
 	<define name="VIDEOS_ALLOWED" if="desktop || mobile || web" unless="32bits || hl" />
 	<define name="ATSC_SUPPORT" unless="web" />
 
@@ -195,6 +196,7 @@
 	<haxelib name="hxdiscord_rpc" if="DISCORD_ALLOWED" />
 	<haxelib name="flxanimate" />
 	<haxelib name="flixel-animate" />
+	<haxelib name="away3d" if="AWAY3D_ALLOWED" />
 
 	<template path="templates" />
 
@@ -244,6 +246,7 @@
 
 	<haxeflag name="--macro" value="allowPackage('flash')" />
 	<haxeflag name="--macro" value="include('my.pack')" />
+	<haxeflag name="--macro" value="include('away3d.primitives')" if="AWAY3D_ALLOWED" />
 	<haxeflag name="--macro"
 		value="addMetadata('@:build(mikolka.FlxMacro.buildFlxBasic())', 'flixel.FlxBasic')" />
 

@@ -15,7 +15,7 @@ jobs:
     uses: ./.github/workflows/dependencies.yml
     with:
       os: ubuntu-24.04
-      CACHE_NAME: P-Slice.1.0.mobile-cache-bgfx2
+      CACHE_NAME: P-Slice.1.0.mobile-cache-away3d
       setupScript: sh ./setup/mobile.sh
 
   BuildMobile:
@@ -30,7 +30,7 @@ jobs:
             os: ubuntu-24.04
             exportPath: android
             buildArgs: "android"
-            cacheLibrariesPath: P-Slice.1.0.mobile-cache-bgfx2
+            cacheLibrariesPath: P-Slice.1.0.mobile-cache-away3d
             artifactName: P-Slice.1.0.android
             cachePath: P-Slice.1.0.build-android-bgfx3
             artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
