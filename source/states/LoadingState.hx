@@ -471,6 +471,9 @@ class LoadingState extends MusicBeatState
 
 	static function _startPool()
 	{
+		if (threadPool != null)
+			threadPool.shutdown();
+
 		threadPool = new FixedThreadPool(ClientPrefs.data.cacheOnCPU ? getPreloadWorkerCount() : 1);
 	}
 

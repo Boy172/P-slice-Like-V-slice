@@ -93,7 +93,7 @@ class FunkinTools
 		for(songId in target){
 			var meta = FreeplayMeta.getMeta(songId);
 			if(!meta.allowErectVariants) continue;
-			if(Paths.fileExists('data/${Paths.formatToSongPath(songId)}-erect/metadata.json',TEXT)){
+			if(Paths.fileExists('data/${Paths.formatToSongPath(songId)}-erect/metadata.json',TEXT) || backend.VSliceSong.find(songId + '-erect') != null){
 				res.push(songId+"-erect");
 			}
 		}

@@ -93,8 +93,20 @@ class Paths
 	static public function isPicoMix(song:String):Bool
 		return formatToSongPath(song).endsWith('-(pico-mix)');
 
+	static public function erectBase(song:String):String
+	{
+		var folder:String = formatToSongPath(song);
+		if (!folder.endsWith('-erect') || fileExists('$folder/Inst.$SOUND_EXT', SOUND, false, 'songs'))
+			return null;
+		var base:String = folder.substr(0, folder.length - '-erect'.length);
+		return fileExists('$base/Inst-erect.$SOUND_EXT', SOUND, false, 'songs') ? base : null;
+	}
+
 	static public function songAudioFolder(song:String):String
 	{
+		var base:String = erectBase(song);
+		if (base != null)
+			return base;
 		var folder:String = formatToSongPath(song);
 		return isPicoMix(song) ? folder.substr(0, folder.length - '-(pico-mix)'.length) : folder;
 	}
@@ -103,6 +115,8 @@ class Paths
 	{
 		if (isPicoMix(song))
 			return '-pico';
+		if (erectBase(song) != null)
+			return '-erect';
 		var diff:String = Difficulty.getString(null, false);
 		if (diff == null)
 			return '';

@@ -62,12 +62,16 @@ class FreeplaySongData extends SngCapsuleData
 
 		if (this.songDifficulties.length == 0)
 		{
-			if (NativeFileSystem.exists(sngDataPath))
+			var vsliceDiffs:Array<String> = backend.VSliceSong.difficulties(fileSngName);
+			if (vsliceDiffs.length > 0)
+				this.songDifficulties = vsliceDiffs;
+			else if (NativeFileSystem.exists(sngDataPath))
 			{
 				var chartFiles = NativeFileSystem.readDirectory(sngDataPath).filter(s -> s.toLowerCase().startsWith(fileSngName)
 					&& s.endsWith(".json"));
 
 				var diffNames = chartFiles.map(s -> s.substring(fileSngName.length + 1, s.length - 5));
+				diffNames = diffNames.filter(s -> !s.startsWith('metadata') && !s.startsWith('chart'));
 				// Regrouping difficulties
 				if (diffNames.remove("."))
 					diffNames.insert(1, "normal");
@@ -139,6 +143,6 @@ class FreeplaySongData extends SngCapsuleData
         {
             var fileSngName = Paths.formatToSongPath(songId+"-erect");
 		    var sngDataPath = Paths.getPath("data/" + fileSngName);
-            return NativeFileSystem.exists(sngDataPath);
+            return NativeFileSystem.exists(sngDataPath) || backend.VSliceSong.find(fileSngName) != null;
         }
 }

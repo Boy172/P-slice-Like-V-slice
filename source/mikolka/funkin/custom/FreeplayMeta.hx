@@ -26,7 +26,8 @@ class FreeplayMeta {
             return getMetaFile(meta_file);
         }
         else {
-            return new FreeplayMetaJSON();
+            var converted = backend.VSliceSong.freeplayMeta(songId);
+            return converted != null ? converted : new FreeplayMetaJSON();
         }
     }
     private static function getMetaFile(rawJson:String):FreeplayMetaJSON {

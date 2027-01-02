@@ -85,9 +85,11 @@ class FunkinSound extends FlxSound
 			try{
 				//key = songData.songId
 
-				instPath = 'assets/songs/${Paths.formatToSongPath(key)}/Inst.${Paths.SOUND_EXT}';
+				var erect:String = Paths.erectBase(key);
+				var audio:String = erect != null ? '$erect/Inst-erect' : '${Paths.formatToSongPath(key)}/Inst';
+				instPath = 'assets/songs/$audio.${Paths.SOUND_EXT}';
 				#if MODS_ALLOWED
-				var modsInstPath = Paths.modFolders('songs/${Paths.formatToSongPath(key)}/Inst.${Paths.SOUND_EXT}');
+				var modsInstPath = Paths.modFolders('songs/$audio.${Paths.SOUND_EXT}');
 				var real_modSngPath = NativeFileSystem.getPathLike(modsInstPath);
 				#if (mac || ios)
 				if(real_modSngPath != null) instPath = haxe.io.Path.join([StorageUtil.getStorageDirectory(),real_modSngPath]);

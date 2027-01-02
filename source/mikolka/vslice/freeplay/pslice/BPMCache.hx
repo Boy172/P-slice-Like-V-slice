@@ -37,7 +37,8 @@ class BPMCache {
             //trace("loading from cache");
             return bpmMap[sngDataPath];
         }
-        bpmMap[sngDataPath] = 0;
+        bpmMap[sngDataPath] = Std.int(backend.VSliceSong.bpm(fileSngName));
+        if(bpmMap[sngDataPath] > 0) return bpmMap[sngDataPath];
         if(!NativeFileSystem.exists(sngDataPath)){
             trace('Missing data folder for $fileSngName in $sngDataPath for BPM scrapping!!'); //TODO
             return 0;

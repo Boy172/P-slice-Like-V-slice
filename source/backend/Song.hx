@@ -33,6 +33,8 @@ typedef SwagSong =
 	@:optional var arrowSkins:Array<String>;
 	@:optional var keys:Int;
 	@:optional var lanes:Int;
+	@:optional var playerVocals:String;
+	@:optional var opponentVocals:String;
 }
 
 typedef SwagSection =
@@ -163,7 +165,8 @@ class Song
 			}
 		}
 
-		return rawData != null ? parseJSON(rawData, jsonInput) : null;
+		if(rawData != null) return VSliceSong.applyVocals(parseJSON(rawData, jsonInput), formattedFolder);
+		return VSliceSong.load(formattedSong, formattedFolder);
 	}
 
 	public static function chartExists(jsonInput:String, ?folder:String):Bool
@@ -172,7 +175,8 @@ class Song
 		var formattedFolder:String = Paths.formatToSongPath(folder);
 		var formattedSong:String = Paths.formatToSongPath(jsonInput);
 		if(NativeFileSystem.exists(Paths.json('$formattedFolder/$formattedSong'))) return true;
-		return nmvChartPath(formattedFolder, formattedSong) != null;
+		if(nmvChartPath(formattedFolder, formattedSong) != null) return true;
+		return VSliceSong.exists(formattedSong, formattedFolder);
 	}
 
 	static function nmvChartPath(folder:String, song:String):String

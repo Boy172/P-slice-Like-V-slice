@@ -78,6 +78,14 @@ class CacheSystem
 	static function releaseKey(key:String):Void
 	{
 		var graphic:FlxGraphic = currentTrackedAssets.get(key);
+		// Do not drop the cache reference while a sprite still uses this graphic.
+		// It will be considered again after the state releases it.
+		if (graphic != null && !graphic.isDestroyed && graphic.useCount > 0)
+		{
+			trackLocalAsset(key);
+			return;
+		}
+
 		currentTrackedAssets.remove(key);
 		var file:String = assetFiles.get(key);
 		if (file != null)
@@ -124,24 +132,40 @@ class CacheSystem
 		for (key in localTrackedAssets)
 			localTrackedLookup.set(key, true);
 
+		// Iterate snapshots because releaseKey removes entries from the maps.
+		var textureKeys:Array<String> = [];
 		for (key in currentTrackedAssets.keys())
+			textureKeys.push(key);
+
+		var releasedAnything:Bool = false;
+		for (key in textureKeys)
 		{
 			if (!isLocalAssetTracked(key) && !dumpExclusions.contains(key))
 			{
 				releaseKey(key);
+				if (!currentTrackedAssets.exists(key))
+					releasedAnything = true;
 			}
 		}
-		for (key => asset in currentTrackedSounds)
+
+		var soundKeys:Array<String> = [];
+		for (key in currentTrackedSounds.keys())
+			soundKeys.push(key);
+
+		for (key in soundKeys)
 		{
+			var asset:Sound = currentTrackedSounds.get(key);
 			if (!isLocalAssetTracked(key) && !dumpExclusions.contains(key) && asset != null)
 			{
 				Assets.cache.clear(key);
-				var snd = currentTrackedSounds.get(key);
 				currentTrackedSounds.remove(key);
+				releasedAnything = true;
 			}
 		}
 		#if cpp
-		cpp.vm.Gc.run(true);
+		// A full GC is expensive. Run it only when this pass actually released assets.
+		if (releasedAnything)
+			cpp.vm.Gc.run(true);
 		#end
 	}
 
@@ -216,7 +240,12 @@ class CacheSystem
 	@:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
 	public static function clearStoredMemory()
 	{
+		// Removing a graphic mutates FlxG.bitmap._cache, so walk a stable key list.
+		var bitmapKeys:Array<String> = [];
 		for (key in FlxG.bitmap._cache.keys())
+			bitmapKeys.push(key);
+
+		for (key in bitmapKeys)
 		{
 			if (!currentTrackedAssets.exists(key) && !dumpExclusions.contains(key))
 			{
@@ -369,7 +398,12 @@ class CacheSystem
 			for (member in FlxG.state.subState.members)
 				checkForGraphics(member);
 
+		// releaseKey changes currentTrackedAssets; avoid mutating its live iterator.
+		var trackedKeys:Array<String> = [];
 		for (key in currentTrackedAssets.keys())
+			trackedKeys.push(key);
+
+		for (key in trackedKeys)
 		{
 			if (!dumpExclusions.contains(key))
 			{
@@ -384,9 +418,9 @@ class CacheSystem
 
 	private inline static function destroyGraphic(graphic:FlxGraphic)
 	{
-		if (graphic != null && graphic.useCount > 0)
+		if (graphic == null || graphic.isDestroyed || graphic.useCount > 0)
 			return;
-		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
+		if (graphic.bitmap != null && graphic.bitmap.__texture != null)
 		graphic.bitmap.__texture.dispose();
 		FlxG.bitmap.remove(graphic);
 	}

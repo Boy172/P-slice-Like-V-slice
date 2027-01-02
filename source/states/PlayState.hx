@@ -1549,7 +1549,7 @@ class PlayState extends MusicBeatState
 				if (legacyVoices == null)
 				{
 					var playerVocals = Paths.voicesFirst(songData.song,
-						[boyfriend.vocalsFile, 'Player', 'player', boyfriend.curCharacter]);
+						[songData.playerVocals, boyfriend.vocalsFile, 'Player', 'player', boyfriend.curCharacter]);
 					if (playerVocals != null)
 						vocals.loadEmbedded(playerVocals);
 				}
@@ -1559,7 +1559,7 @@ class PlayState extends MusicBeatState
 				if (legacyVoices == null || (is_base_legacy_path == is_base_opponent_path))
 				{
 					var oppVocals = Paths.voicesFirst(songData.song,
-						[dad.vocalsFile, 'Opponent', 'opponent', dad.curCharacter]);
+						[songData.opponentVocals, dad.vocalsFile, 'Opponent', 'opponent', dad.curCharacter]);
 					if (oppVocals != null && oppVocals.length > 0)
 						opponentVocals.loadEmbedded(oppVocals);
 				}
